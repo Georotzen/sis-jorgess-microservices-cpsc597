@@ -4,6 +4,7 @@ networks:
   sis-net:
 
 volumes:
+  rabbitmq-data:
   postgres-data:
   identity-db-data:
   student-profile-db-data:
@@ -18,9 +19,9 @@ services:
     image: postgres:16-alpine
     container_name: postgres
     environment:
-      POSTGRES_DB: "${POSTGRES_DB}"
-      POSTGRES_USER: "${POSTGRES_USER}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DB2: "${POSTGRES_DB2}"
+      POSTGRES_USER2: "${POSTGRES_USER2}"
+      POSTGRES_PASSWORD2: "${POSTGRES_PASSWORD2}"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     ports:
@@ -44,10 +45,8 @@ services:
 
   keycloak-db:
     image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: keycloak
-      POSTGRES_USER: keycloak
-      POSTGRES_PASSWORD: KcDb_28ffecfa7e4859d91c1b53ae67f6bc3c9e3283d955454109
+    env_file:
+      - ./secrets/keycloak.env
     volumes:
       - keycloak-db-data:/var/lib/postgresql/data
     networks: [sis-net]
@@ -60,10 +59,8 @@ services:
 
   identity-db:
     image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: identity
-      POSTGRES_USER: identity_svc
-      POSTGRES_PASSWORD: IdDb_71e4882576b7b7731d5647f259fb8338e592659c26884868
+    env_file:
+      - ./secrets/identity-db.env
     volumes:
       - identity-db-data:/var/lib/postgresql/data
     ports:
@@ -78,10 +75,8 @@ services:
 
   student-profile-db:
     image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: student_profile
-      POSTGRES_USER: student_profile_svc
-      POSTGRES_PASSWORD: SpDb_0b4e2284c078e7ad78c895dd990eb6372596c9eb38855674
+    env_file:
+      - ./secrets/student-profile-db.env
     volumes:
       - student-profile-db-data:/var/lib/postgresql/data
     ports:
@@ -96,10 +91,8 @@ services:
 
   enrollment-db:
     image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: enrollment
-      POSTGRES_USER: enrollment_svc
-      POSTGRES_PASSWORD: EnDb_bab86abc7354af98272ee63bfd9ff8f1313133621602e07f
+    env_file:
+      - ./secrets/enrollment-db.env
     volumes:
       - enrollment-db-data:/var/lib/postgresql/data
     ports:
@@ -114,10 +107,8 @@ services:
 
   grades-db:
     image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: grades
-      POSTGRES_USER: grades_svc
-      POSTGRES_PASSWORD: GrDb_69cc702325befa9be9e0ec9e97cab7c0a2a81dfebd0f2db4
+    env_file:
+      - ./secrets/grades-db.env
     volumes:
       - grades-db-data:/var/lib/postgresql/data
     ports:
@@ -132,10 +123,8 @@ services:
 
   audit-db:
     image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: audit
-      POSTGRES_USER: audit_svc
-      POSTGRES_PASSWORD: AuDb_fcf8fbc2403f37751c49bdeec20c3ef80b111caface96331
+    env_file:
+      - ./secrets/audit-db.env
     volumes:
       - audit-db-data:/var/lib/postgresql/data
     ports:
@@ -160,15 +149,10 @@ services:
   # ---------------------------------------------------------
 
   keycloak:
-    image: quay.io/keycloak/keycloak:latest
+    image: quay.io/keycloak/keycloak:26.0.5
     command: start-dev --import-realm
-    environment:
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: KcAdm_2a74e6736f23c7a22980e92ce5d55450d3e781d81f9cac7a
-      KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
-      KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: KcDb_28ffecfa7e4859d91c1b53ae67f6bc3c9e3283d955454109
+    env_file:
+      - ./secrets/keycloak.env
     volumes:
       - ../keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json
     depends_on:
@@ -178,31 +162,51 @@ services:
       - "9080:8080"
     networks: [sis-net]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health/ready"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
     ports:
       - "5672:5672"
       - "15672:15672"
     networks: [sis-net]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:15672/health"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   vault:
-    image: hashicorp/vault:latest
+    image: hashicorp/vault:1.18.2
     cap_add:
       - IPC_LOCK
-    environment:
-      VAULT_DEV_ROOT_TOKEN_ID: changeme
+    env_file:
+      - ./secrets/vault.env
     ports:
       - "8200:8200"
     networks: [sis-net]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8200/v1/health"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   # ---------------------------------------------------------
   # Application Layer — NestJS Microservices + Gateway
   # ---------------------------------------------------------
 
- # Nginx is now the only edge that publishes an HTTP(S) port to the
+  # Nginx is now the only edge that publishes an HTTP(S) port to the
   # host. gateway/identity below intentionally lose their `ports:`
   # mappings — they're still reachable by name on sis-net (that's all
   # container-to-container traffic needs), they're just no longer
@@ -216,13 +220,19 @@ services:
   # Phase 5: Static Next.js client, built as pure static output (no runtime)
   client:
     image: 9574/client:latest
-  #  build:
-  #    context: ../../
-  #    dockerfile: apps/client/Dockerfile
+    #  build:
+    #    context: ../../
+    #    dockerfile: apps/client/Dockerfile
     expose:
       - "3000"
     networks: [sis-net]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   nginx:
     image: nginx:1.27-alpine
@@ -232,118 +242,157 @@ services:
       - /dev/null:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       gateway:
-        condition: service_started
+        condition: service_healthy
       client:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "8888:80"
       - "8889:443"
     networks: [sis-net]
     restart: unless-stopped
 
-
   gateway:
     image: 9574/gateway:latest
-    ports:
-      - "3000:3000"
-  #  build:
-  #    context: ../../
-  #    dockerfile: services/gateway/Dockerfile
-    env_file: ../../services/gateway/.env
+    expose:
+      - "3000"
+    #  build:
+    #    context: ../../
+    #    dockerfile: services/gateway/Dockerfile
+    env_file: 
+      - ./secrets/gateway.env
     depends_on:
       keycloak:
-        condition: service_started
+        condition: service_healthy
     networks: [sis-net]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   identity:
     image: 9574/identity:latest
-    ports:
-      - "3001:3001"
-  #  build:
-  #    context: ../../
-  #    dockerfile: services/identity/Dockerfile
+    expose:
+      - "3001"
+    #  build:
+    #    context: ../../
+    #    dockerfile: services/identity/Dockerfile
     env_file:
-      - ../../infra/secrets/identity-service.env
-      - ../../infra/secrets/identity-db.env
+      - ./secrets/identity-service.env
+      - ./secrets/identity-db.env
     environment:
       DATABASE_HOST: identity-db
     depends_on:
       identity-db:
         condition: service_healthy
       keycloak:
-        condition: service_started
+        condition: service_healthy
       rabbitmq:
-        condition: service_started
+        condition: service_healthy
     networks: [sis-net]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/health"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   student-profile:
     image: 9574/student-profile:latest
-    ports:
-      - "3002:3002"
-  #  build:
-  #   context: ../../
-  #    dockerfile: services/student-profile/Dockerfile
-    env_file: ../../services/student-profile/.env    
-#    environment:
-#      DATABASE_HOST: student-profile-db
+    expose:
+      - "3002"
+    #  build:
+    #   context: ../../
+    #    dockerfile: services/student-profile/Dockerfile
+    env_file: 
+       - ./secrets/student-profile.env
+    #    environment:
+    #      DATABASE_HOST: student-profile-db
     depends_on:
       student-profile-db:
         condition: service_healthy
     networks: [sis-net]
     restart: unless-stopped
-
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3002/health"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
   enrollment:
     image: 9574/enrollment:latest
-    ports:
-      - "3003:3003"
-  #  build:
-  #    context: ../../
-  #    dockerfile: services/enrollment/Dockerfile
-    env_file: ../../services/enrollment/.env
-#    environment:
-#      DATABASE_HOST: enrollment-db
+    expose:
+      - "3003"
+    #  build:
+    #    context: ../../
+    #    dockerfile: services/enrollment/Dockerfile
+    env_file: 
+       - ./secrets/enrollment.env
+    #    environment:
+    #      DATABASE_HOST: enrollment-db
     depends_on:
       enrollment-db:
         condition: service_healthy
       rabbitmq:
-        condition: service_started
+        condition: service_healthy
     networks: [sis-net]
-    restart: on-failure
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3003/health"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   grades:
     image: 9574/grades:latest
-    ports:
-      - "3004:3004"
-  #  build:
-  #    context: ../../
-  #    dockerfile: services/grades/Dockerfile
-    env_file: ../../services/grades/.env
-#    environment:
-#      DATABASE_HOST: grades-db
+    expose:
+      - "3004"
+    #  build:
+    #    context: ../../
+    #    dockerfile: services/grades/Dockerfile
+    env_file:
+       - ./secrets/grades.env
+    #    environment:
+    #      DATABASE_HOST: grades-db
     depends_on:
       grades-db:
         condition: service_healthy
       rabbitmq:
-        condition: service_started
+        condition: service_healthy
     networks: [sis-net]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3004/health"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
 
   audit:
     image: 9574/audit:latest
-    ports:
-      - "3005:3005"
-  #  build:
-  #    context: ../../
-  #    dockerfile: services/audit/Dockerfile
-    env_file: ../../services/audit/.env
-#    environment:
-#      DATABASE_HOST: audit-db
+    expose:
+      - "3005"
+    #  build:
+    #    context: ../../
+    #    dockerfile: services/audit/Dockerfile
+    env_file:
+       - ./secrets/audit.env
+    #    environment:
+    #      DATABASE_HOST: audit-db
     depends_on:
       audit-db:
         condition: service_healthy
       rabbitmq:
-        condition: service_started
+        condition: service_healthy
     networks: [sis-net]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3005/health"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
