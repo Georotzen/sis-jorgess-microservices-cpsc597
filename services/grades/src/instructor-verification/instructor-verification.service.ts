@@ -25,7 +25,7 @@ import { NotInstructorOfRecordException } from '@sis/shared-errors';
 @Injectable()
 export class InstructorVerificationService {
   private readonly enrollmentServiceUrl =
-    process.env.ENROLLMENT_SERVICE_URL ?? 'http://enrollment:3000';
+    process.env.ENROLLMENT_SERVICE_URL ?? 'http://enrollment:3005';
 
   /**
    * Fails CLOSED: a network error, timeout, missing section, or role

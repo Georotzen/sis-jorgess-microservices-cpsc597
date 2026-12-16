@@ -1,0 +1,80 @@
+{
+  "realm": "sis",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "failureFactor": 5,
+  "roles": {
+    "realm": [
+      {
+        "name": "student",
+        "description": "Student - can view own enrollment/grades"
+      },
+      {
+        "name": "faculty",
+        "description": "Faculty - can enter grades for own sections"
+      },
+      {
+        "name": "administrator",
+        "description": "Administrator - full RBAC and user management"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "service-account-sis-identity-admin",
+      "enabled": true,
+      "serviceAccountClientId": "sis-identity-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "view-realm"
+        ]
+      }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "sis-gateway",
+      "description": "Confidential client used by the API Gateway for token introspection.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "<replace-me>",
+      "attributes": {
+        "token.endpoint.auth.signing.alg": "RS256"
+      }
+    },
+    {
+      "clientId": "sis-identity-admin",
+      "description": "Confidential client used by the Identity service to manage users and roles.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "<replace-me>"
+    },
+    {
+      "clientId": "sis-identity-password-grant",
+      "description": "Confidential client used by the Identity service for password login.",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "secret": "<replace-me>"
+    }
+  ]
+}

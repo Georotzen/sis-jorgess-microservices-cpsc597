@@ -11,4 +11,4 @@ spec:
     - destination:
         host: audit
         port:
-          number: 3005
+          number: 3004

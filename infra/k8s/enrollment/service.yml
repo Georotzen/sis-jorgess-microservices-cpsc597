@@ -11,5 +11,5 @@ spec:
     app: enrollment
   ports:
   - name: http
-    port: 3003
-    targetPort: 3003
+    port: 3005
+    targetPort: 3005

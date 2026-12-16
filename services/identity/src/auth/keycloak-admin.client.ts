@@ -118,14 +118,43 @@ export class KeycloakClient {
       );
     } catch (err) {
       this.logger.error(`Failed to set password for user ${userId}: ${err}`);
+      await this.rollbackCreatedUser(userId, token, "password setup");
       throw err;
     }
 
-    // TODO: Fix Keycloak service account permissions for role assignment
-    // For now, skip role assignment to test user creation flow
-    this.logger.warn(`User ${userId} created but role assignment skipped due to permission issues`);
-    // await this.assignRealmRole(userId, params.role, token);
+    try {
+      await this.assignRealmRole(userId, params.role, token);
+    } catch (err) {
+      this.logger.error(`Failed to assign ${params.role} role to user ${userId}: ${err}`);
+      await this.rollbackCreatedUser(userId, token, "realm-role assignment");
+      throw err;
+    }
+
     return { id: userId };
+  }
+
+  private async rollbackCreatedUser(
+    userId: string,
+    adminToken: string,
+    failedPhase: string,
+  ): Promise<void> {
+    try {
+      await this.http.delete(
+        `/admin/realms/${this.realm}/users/${userId}`,
+        { headers: { Authorization: `Bearer ${adminToken}` } },
+      );
+      this.logger.warn(`Rolled back Keycloak user ${userId} after failed ${failedPhase}`);
+    } catch (rollbackError) {
+      this.logger.error(`CRITICAL: Failed to roll back Keycloak user ${userId} after failed ${failedPhase}: ${rollbackError}`);
+    }
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    const token = await this.getAdminToken();
+    await this.http.delete(
+      `/admin/realms/${this.realm}/users/${userId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
   }
 
   /**

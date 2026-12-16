@@ -11,7 +11,7 @@ export class IdentityController {
   async register(@Body() dto: RegisterDto) {
     try {
       const response = await firstValueFrom(
-        this.http.post('http://identity-service:3000/register', dto)
+        this.http.post('http://identity:3001/register', dto)
       );
       return response.data;
     } catch (error) {
@@ -26,7 +26,7 @@ export class IdentityController {
   
   @Post('login')
   async login(@Body() body: any) {
-    const identityUrl = 'http://identity-service:3000/login, body';
+    const identityUrl = 'http://identity:3001/login';
   try {
     const response = await firstValueFrom(
       this.http.post(identityUrl, body)

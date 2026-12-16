@@ -36,11 +36,23 @@ export class AuthService {
       role: Role.STUDENT, // hardcoded — not derived from client input
     });
 
-    const localUser = await this.users.createLocalRecord({
-      id,
-      email: dto.email,
-      fullName: dto.fullName,
-    });
+    let localUser: Awaited<ReturnType<UsersService['createLocalRecord']>>;
+    try {
+      localUser = await this.users.createLocalRecord({
+        id,
+        email: dto.email,
+        fullName: dto.fullName,
+      });
+    } catch (err) {
+      try {
+        await this.keycloak.deleteUser(id);
+      } catch (rollbackError) {
+        throw new Error(
+          `Local user creation failed (${String(err)}) and Keycloak rollback failed for ${id}: ${String(rollbackError)}`,
+        );
+      }
+      throw err;
+    }
 
     await this.audit.publish(AuditEventType.ROLE_ASSIGNED, {
       actorUserId: id,

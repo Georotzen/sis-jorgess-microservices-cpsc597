@@ -11,5 +11,5 @@ spec:
     app: grades
   ports:
   - name: http
-    port: 3004
-    targetPort: 3004
+    port: 3003
+    targetPort: 3003
