@@ -178,6 +178,9 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
+    env_file:
+      - path: ../secrets/rabbitmq.env
+        required: false
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     ports:
