@@ -6,3 +6,18 @@ dist/
 !.env.example
 *.log
 .DS_Store
+# Secret files
+*.env
+*.env.*
+!*.env.example
+infra/secrets/*.env
+infra/secrets/*.env.*
+infra/docker/.env
+infra/k8s/secrets.yml
+infra/k8s/**/*.secret.yml
+infra/k8s/**/*.secret.yaml
+
+# Keep templates
+!infra/secrets/*.env.example
+!infra/docker/.env.example
+!infra/secrets/*.env.example

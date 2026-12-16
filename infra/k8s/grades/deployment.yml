@@ -20,7 +20,12 @@ spec:
       - name: grades
         image: 9574/grades:latest
         ports:
-        - containerPort: 3004
+        - containerPort: 3003
         env:
         - name: NODE_ENV
           value: "production"
+        - name: PORT
+          value: "3003"
+        envFrom:
+        - secretRef:
+            name: grades-env

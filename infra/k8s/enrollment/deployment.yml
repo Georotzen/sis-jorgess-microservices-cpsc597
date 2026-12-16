@@ -20,7 +20,12 @@ spec:
       - name: enrollment
         image: 9574/enrollment:latest
         ports:
-        - containerPort: 3003
+        - containerPort: 3005
         env:
         - name: NODE_ENV
           value: "production"
+        - name: PORT
+          value: "3005"
+        envFrom:
+        - secretRef:
+            name: enrollment-env
