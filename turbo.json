@@ -4,7 +4,10 @@
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**", ".next/standalone/**",".next/static/**","out/**"] },
     "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true },
     "lint": {},
-    "test": { "dependsOn": ["build"] }
+    "test": {
+      "dependsOn": ["build"],
+      "env": ["RABBITMQ_URL", "TEST_DATABASE_HOST", "TEST_DATABASE_PORT"]
+    }
   }
 }
 
