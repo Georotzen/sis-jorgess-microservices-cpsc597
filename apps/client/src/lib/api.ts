@@ -2,18 +2,30 @@
 
 import { useAuthStore } from '@/store/auth';
 
-declare global {
-  interface Window {
-    lastApiCall?: {
-      path: string;
-      token: string | null;
-      timestamp: string;
-    };
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
   }
 }
 
-export const API_BASE = 'http://localhost:3000';
-//export const API_BASE = '';
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? '';
+
+async function throwApiError(response: Response): Promise<never> {
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('application/json')) {
+    const parsed = await response.json().catch(() => null);
+    const message = parsed?.message ?? parsed?.error?.message ?? JSON.stringify(parsed) ?? response.statusText;
+    throw new ApiError(response.status, message);
+  }
+
+  const text = await response.text().catch(() => '');
+  throw new ApiError(response.status, text || `${response.status} ${response.statusText}`);
+}
+
 /**
  * Get the current token synchronously from the store.
  * Falls back to localStorage if store is not yet hydrated.
@@ -24,9 +36,6 @@ export function getToken(): string | null {
   // If token is null in store, try localStorage directly
   if (!token && typeof window !== 'undefined') {
     token = localStorage.getItem('auth_token');
-    console.log('[getToken] Retrieved token from localStorage:', token ? `${token.substring(0, 20)}...` : 'NULL');
-  } else {
-    console.log('[getToken] Retrieved token from store:', token ? `${token.substring(0, 20)}...` : 'NULL');
   }
   
   return token;
@@ -46,20 +55,9 @@ export async function apiCallWithAuth<T>(
 
   // Add Authorization header if token is available
   const token = getToken();
-  console.log('TOKEN USED IN REQUEST:', token);
-
-  if (typeof window !== 'undefined') {
-    window.lastApiCall = { path, token: token ? token.substring(0, 50) : null, timestamp: new Date().toISOString() };
-  }
-  
-  console.log(`[apiCallWithAuth] Making ${method} request to ${path}`);
-  console.log('[apiCallWithAuth] Token available:', !!token);
   
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
-    console.log('[apiCallWithAuth] Authorization header set');
-  } else {
-    console.warn('[apiCallWithAuth] ⚠️ NO TOKEN AVAILABLE!');
   }
 
   const opts: RequestInit = {
@@ -83,23 +81,10 @@ export async function apiCallWithAuth<T>(
     }
   }
 
-  console.log('[apiCallWithAuth] Request headers:', headers);
   const res = await fetch(url, opts);
 
   if (!res.ok) {
-    const contentType = (res.headers.get('content-type') || '').toLowerCase();
-    if (contentType.includes('application/json')) {
-      const parsed = await res.json().catch(() => null);
-      const msg = parsed?.message ?? parsed?.error?.message ?? JSON.stringify(parsed) ?? res.statusText;
-      const err = new Error(msg);
-      (err as any).status = res.status;
-      throw err;
-    }
-
-    const text = await res.text().catch(() => '');
-    const err = new Error(text || `${res.status} ${res.statusText}`);
-    (err as any).status = res.status;
-    throw err;
+    await throwApiError(res);
   }
 
   if (res.status === 204) {
@@ -165,19 +150,7 @@ async function apiCallDefault<T>(
   const res = await fetch(url, opts);
 
   if (!res.ok) {
-    const contentType = (res.headers.get('content-type') || '').toLowerCase();
-    if (contentType.includes('application/json')) {
-      const parsed = await res.json().catch(() => null);
-      const msg = parsed?.message ?? parsed?.error?.message ?? JSON.stringify(parsed) ?? res.statusText;
-      const err = new Error(msg);
-      (err as any).status = res.status;
-      throw err;
-    }
-
-    const text = await res.text().catch(() => '');
-    const err = new Error(text || `${res.status} ${res.statusText}`);
-    (err as any).status = res.status;
-    throw err;
+    await throwApiError(res);
   }
 
   if (res.status === 204) {

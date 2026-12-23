@@ -107,6 +107,7 @@ export class IntrospectionService implements OnModuleInit, OnModuleDestroy {
         `${this.baseUrl}/realms/${this.realm}/protocol/openid-connect/token/introspect`,
         new URLSearchParams({ token: accessToken }),
         {
+          timeout: this.requestTimeoutMs,
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           auth: { username: this.clientId, password: this.clientSecret },
         },

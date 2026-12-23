@@ -98,7 +98,10 @@ export class EnrollmentService {
    */
   async updateStatus(id: string, dto: UpdateEnrollmentStatusDto): Promise<Enrollment> {
     return this.dataSource.transaction(async (manager) => {
-      const enrollment = await manager.findOne(Enrollment, { where: { id } });
+      const enrollment = await manager.findOne(Enrollment, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!enrollment) {
         throw new NotFoundAppException(`Enrollment ${id} not found`);
       }

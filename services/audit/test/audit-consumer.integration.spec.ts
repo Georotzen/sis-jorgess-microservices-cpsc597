@@ -8,6 +8,7 @@ import { AuditEventDto, AuditEventType } from '@sis/shared-dtos';
 import { AuditRecord } from '../src/audit/audit-record.entity';
 import { AuditPersistenceService } from '../src/audit/audit-persistence.service';
 import { AuditConsumerService } from '../src/audit/audit-consumer.service';
+import { AuditPublisherService as GradesAuditPublisherService } from '../../grades/src/audit/audit-publisher.service';
 
 /**
  * Runs against a real RabbitMQ broker and a real Postgres database —
@@ -21,6 +22,7 @@ describe('AuditConsumerService (integration)', () => {
   let dataSource: DataSource;
   let persistence: AuditPersistenceService;
   let consumer: AuditConsumerService;
+  let gradesPublisher: GradesAuditPublisherService;
   let publisherConnection: amqplib.ChannelModel;
   let publisherChannel: amqplib.Channel;
 
@@ -72,6 +74,8 @@ describe('AuditConsumerService (integration)', () => {
     await publisherChannel.assertExchange(EXCHANGE, 'topic', { durable: true });
 
     await consumer.onModuleInit();
+    gradesPublisher = new GradesAuditPublisherService();
+    await gradesPublisher.onModuleInit();
     // Give the consumer a moment to finish asserting/binding its queue
     // before the first publish — otherwise the very first message could
     // be published before the binding exists and would simply be
@@ -84,6 +88,7 @@ describe('AuditConsumerService (integration)', () => {
   });
 
   afterAll(async () => {
+    await gradesPublisher.onModuleDestroy();
     await consumer.onModuleDestroy();
     await publisherChannel.close();
     await publisherConnection.close();
@@ -110,6 +115,44 @@ describe('AuditConsumerService (integration)', () => {
     const { items } = await persistence.findMany({ page: 1, pageSize: 10 });
     expect(items[0].eventId).toBe('consumer-test-1');
     expect(items[0].actorUserId).toBe('user-42');
+  }, 10000);
+
+  it('persists grade events published by the Grades audit publisher', async () => {
+    await gradesPublisher.publish(AuditEventType.GRADE_ENTERED, {
+      actorUserId: 'faculty-1',
+      subjectUserId: 'student-1',
+      metadata: { courseSectionId: 'section-1' },
+      correlationId: 'grades-entered-correlation',
+    });
+    await gradesPublisher.publish(AuditEventType.GRADE_MODIFIED, {
+      actorUserId: 'faculty-1',
+      subjectUserId: 'student-1',
+      metadata: { courseSectionId: 'section-1' },
+      correlationId: 'grades-modified-correlation',
+    });
+
+    await waitUntil(async () => {
+      const { total } = await persistence.findMany({
+        sourceService: 'grades',
+        page: 1,
+        pageSize: 10,
+      });
+      return total === 2;
+    });
+
+    const { items } = await persistence.findMany({
+      sourceService: 'grades',
+      page: 1,
+      pageSize: 10,
+    });
+    expect(items.map((item) => item.eventType).sort()).toEqual([
+      AuditEventType.GRADE_ENTERED,
+      AuditEventType.GRADE_MODIFIED,
+    ]);
+    expect(items.every((item) => item.actorUserId === 'faculty-1')).toBe(true);
+    expect(items.every((item) => item.subjectUserId === 'student-1')).toBe(true);
+    expect(items.every((item) => item.sourceService === 'grades')).toBe(true);
+    expect(items.every((item) => item.metadata?.courseSectionId === 'section-1')).toBe(true);
   }, 10000);
 
   it('picks up events regardless of routing key, including ones not in the current enum', async () => {

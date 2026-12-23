@@ -1,9 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AuthenticatedUser, EnterGradeDto, Role } from '@sis/shared-dtos';
+import {
+  AuditEventType,
+  AuthenticatedUser,
+  EnterGradeDto,
+  Role,
+} from '@sis/shared-dtos';
 import { GradeRecord } from './grade-record.entity';
+import { AuditPublisherService } from '../audit/audit-publisher.service';
 import { InstructorVerificationService } from '../instructor-verification/instructor-verification.service';
+import { calculateStudentAcademicSummary } from './academic-summary';
+import type { StudentAcademicSummary } from './academic-summary';
+import { StudentAcademicDataService } from './student-academic-data.service';
 
 @Injectable()
 export class GradesService {
@@ -11,6 +20,8 @@ export class GradesService {
     @InjectRepository(GradeRecord)
     private readonly repo: Repository<GradeRecord>,
     private readonly instructorVerification: InstructorVerificationService,
+    private readonly audit: AuditPublisherService,
+    private readonly studentAcademicData: StudentAcademicDataService,
   ) {}
 
   /**
@@ -32,18 +43,53 @@ export class GradesService {
         authorizationHeader,
       );
     }
+    await this.instructorVerification.assertStudentEligible(
+      dto.courseSectionId,
+      dto.studentId,
+      dto.letterGrade,
+      authorizationHeader,
+    );
 
-    const previous = await this.getLatestRecord(dto.studentId, dto.courseSectionId);
+    const record = await this.repo.manager.transaction(async (manager) => {
+      // The advisory transaction lock also covers the first grade, where
+      // there is no existing row to lock. The transaction releases it on
+      // commit or rollback. JSON encoding avoids ambiguous key separators.
+      await manager.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [JSON.stringify([dto.studentId, dto.courseSectionId])],
+      );
 
-    const record = this.repo.create({
-      studentId: dto.studentId,
-      courseSectionId: dto.courseSectionId,
-      changedByUserId: user.userId,
-      previousGrade: previous?.newGrade ?? null,
-      newGrade: dto.letterGrade,
-      comment: dto.comment ?? null,
+      const previous = await manager.findOne(GradeRecord, {
+        where: {
+          studentId: dto.studentId,
+          courseSectionId: dto.courseSectionId,
+        },
+        order: { changedAt: 'DESC', id: 'DESC' },
+      });
+
+      const record = manager.create(GradeRecord, {
+        studentId: dto.studentId,
+        courseSectionId: dto.courseSectionId,
+        changedByUserId: user.userId,
+        previousGrade: previous?.newGrade ?? null,
+        newGrade: dto.letterGrade,
+        comment: dto.comment ?? null,
+      });
+      return manager.save(record);
     });
-    return this.repo.save(record);
+
+    await this.audit.publish(
+      record.previousGrade == null
+        ? AuditEventType.GRADE_ENTERED
+        : AuditEventType.GRADE_MODIFIED,
+      {
+        actorUserId: user.userId,
+        subjectUserId: dto.studentId,
+        metadata: { courseSectionId: dto.courseSectionId },
+      },
+    );
+
+    return record;
   }
 
   private getLatestRecord(
@@ -78,6 +124,25 @@ export class GradesService {
       }
     }
     return [...latestPerSection.values()];
+  }
+
+  async getAcademicSummary(
+    studentId: string,
+    authorizationHeader: string | undefined,
+  ): Promise<StudentAcademicSummary> {
+    const [grades, academicData] = await Promise.all([
+      this.getCurrentGradesForStudent(studentId),
+      this.studentAcademicData.getStudentAcademicData(authorizationHeader),
+    ]);
+    return calculateStudentAcademicSummary(
+      grades.map((record) => ({
+        courseSectionId: record.courseSectionId,
+        letterGrade: record.newGrade,
+        updatedAt: record.changedAt.toISOString(),
+      })),
+      academicData.enrollments,
+      academicData.sections,
+    );
   }
 
   /** Full immutable history for one student+section, oldest first. */

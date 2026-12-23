@@ -134,13 +134,28 @@ export class ProxyController implements OnModuleInit {
     this.dispatch('student-profile', req, res, next);
   }
 
+  @All('student-profile')
+  studentProfileRoot(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
+    this.dispatch('student-profile', req, res, next);
+  }
+
   @All('enrollment/*')
   enrollment(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
     this.dispatch('enrollment', req, res, next);
   }
 
+  @All('enrollment')
+  enrollmentRoot(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
+    this.dispatch('enrollment', req, res, next);
+  }
+
   @All('grades/*')
   grades(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
+    this.dispatch('grades', req, res, next);
+  }
+
+  @All('grades')
+  gradesRoot(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
     this.dispatch('grades', req, res, next);
   }
 }

@@ -1,4 +1,4 @@
-import { IsEnum, IsInt, IsString, Min } from 'class-validator';
+import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 import { EnrollmentStatus } from '../enums/enrollment-status.enum';
 
 export class CreateEnrollmentDto {
@@ -49,6 +49,19 @@ export class CreateCourseSectionDto {
   @IsInt()
   @Min(1)
   capacity!: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(30)
+  credits?: number;
+}
+
+export class UpdateCourseSectionCreditsDto {
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(30)
+  credits!: number;
 }
 
 
@@ -66,4 +79,6 @@ export class CourseSectionDto {
   @IsInt()
   @Min(0)
   enrolledCount!: number;
+
+  credits!: number | null;
 }

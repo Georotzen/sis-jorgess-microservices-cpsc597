@@ -47,6 +47,22 @@ export class GradesController {
     return records.map((r) => this.toView(r, false));
   }
 
+  /** Credit-weighted GPA and progress totals for the signed-in student. */
+  @Get('me/summary')
+  @UseGuards(RolesGuard)
+  @Roles(Role.STUDENT)
+  getOwnAcademicSummary(
+    @Req() req: {
+      user: AuthenticatedUser;
+      headers: Record<string, string | undefined>;
+    },
+  ) {
+    return this.grades.getAcademicSummary(
+      req.user.userId,
+      req.headers.authorization,
+    );
+  }
+
   /**
    * Current grade for one student+section. Owner or staff only —
    * comments are only ever included for staff, per GradeDto's own

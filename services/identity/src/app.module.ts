@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { User } from './users/user.entity.js';
+import { HealthController } from './health/health.controller.js';
 
 @Module({
   imports: [
@@ -35,5 +36,6 @@ import { User } from './users/user.entity.js';
     UsersModule,
     AuthModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}

@@ -1,7 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
-import { initKeycloak } from '../lib/auth/keycloak-init';
 import { useAuthStore, useAuthHydrate } from '@/store/auth';
 import { ReactNode } from 'react';
 import LoginPage from '@/app/login/page';
@@ -19,10 +17,6 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const isHydrated = useAuthHydrate();
   const token = useAuthStore((s) => s.token);
 
-   useEffect(() => {
-    initKeycloak();
-  }, []);
-  
     if (!isHydrated) {
       return <div>Loading authentication ...</div>;
     }

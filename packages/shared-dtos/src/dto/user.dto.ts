@@ -1,4 +1,4 @@
-import { Role } from '../enums/role.enum';
+import type { Role } from "../enums/role.enum";
 
 /**
  * Safe, non-sensitive user projection returned by the Identity service.

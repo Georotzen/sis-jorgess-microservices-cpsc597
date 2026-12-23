@@ -3,11 +3,52 @@
 import { create } from 'zustand';
 import { useEffect, useState } from 'react';
 
+const APPLICATION_ROLES = ['student', 'faculty', 'administrator'] as const;
+
+export type ApplicationRole = (typeof APPLICATION_ROLES)[number];
+
+export interface AuthTokenClaims {
+  sub: string;
+  email?: string;
+  name?: string;
+  realm_access?: {
+    roles?: unknown;
+  };
+}
+
 interface User {
   id: string;
   email: string;
   name: string;
-  role: string;
+  roles?: ApplicationRole[];
+  role?: string;
+}
+
+export function decodeAuthToken(token: string): AuthTokenClaims {
+  const payloadSegment = token.split('.')[1];
+  if (!payloadSegment) {
+    throw new Error('Access token is missing its payload.');
+  }
+
+  const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
+  const paddedBase64 = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+  const payload = JSON.parse(atob(paddedBase64)) as Partial<AuthTokenClaims>;
+
+  if (typeof payload.sub !== 'string') {
+    throw new Error('Access token is missing its subject claim.');
+  }
+
+  return payload as AuthTokenClaims;
+}
+
+export function getApplicationRoles(claims: AuthTokenClaims): ApplicationRole[] {
+  const roles = claims.realm_access?.roles;
+  if (!Array.isArray(roles)) return [];
+
+  return roles.filter(
+    (role): role is ApplicationRole =>
+      typeof role === 'string' && APPLICATION_ROLES.some((applicationRole) => applicationRole === role),
+  );
 }
 
 interface AuthStore {

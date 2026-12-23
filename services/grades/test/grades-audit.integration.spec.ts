@@ -3,11 +3,13 @@ import { DataSource } from 'typeorm';
 import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import * as amqplib from 'amqplib';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { AuditEventType, AuthenticatedUser, EnterGradeDto, Role } from '@sis/shared-dtos';
 import { GradeRecord } from '../src/grades/grade-record.entity';
 import { GradesService } from '../src/grades/grades.service';
 import { InstructorVerificationService } from '../src/instructor-verification/instructor-verification.service';
 import { AuditPublisherService } from '../src/audit/audit-publisher.service';
+import { StudentAcademicDataService } from '../src/grades/student-academic-data.service';
 
 /**
  * Same shape as enrollment's own audit-publishing integration test:
@@ -18,6 +20,7 @@ import { AuditPublisherService } from '../src/audit/audit-publisher.service';
 describe('GradesService audit publishing (integration)', () => {
   let dataSource: DataSource;
   let service: GradesService;
+  let auditPublisher: AuditPublisherService;
   let listenerConnection: amqplib.ChannelModel;
   let listenerChannel: amqplib.Channel;
   let listenerQueue: string;
@@ -61,12 +64,24 @@ describe('GradesService audit publishing (integration)', () => {
         }),
         TypeOrmModule.forFeature([GradeRecord]),
       ],
-      providers: [GradesService, InstructorVerificationService, AuditPublisherService],
+      providers: [
+        GradesService,
+        {
+          provide: InstructorVerificationService,
+          useValue: { assertStudentEligible: jest.fn() },
+        },
+        AuditPublisherService,
+        {
+          provide: StudentAcademicDataService,
+          useValue: { getStudentAcademicData: jest.fn() },
+        },
+      ],
     }).compile();
 
     dataSource = moduleRef.get(DataSource);
     service = moduleRef.get(GradesService);
-    await moduleRef.get(AuditPublisherService).onModuleInit();
+    auditPublisher = moduleRef.get(AuditPublisherService);
+    await auditPublisher.onModuleInit();
 
     listenerConnection = await amqplib.connect(RABBITMQ_URL);
     listenerChannel = await listenerConnection.createChannel();
@@ -79,6 +94,7 @@ describe('GradesService audit publishing (integration)', () => {
   afterAll(async () => {
     await listenerChannel.close();
     await listenerConnection.close();
+    await auditPublisher.onModuleDestroy();
     await dataSource.destroy();
   }, 20000);
 
@@ -97,6 +113,8 @@ describe('GradesService audit publishing (integration)', () => {
     expect(message.eventType).toBe(AuditEventType.GRADE_ENTERED);
     expect(message.actorUserId).toBe('admin-1');
     expect(message.subjectUserId).toBe('student-1');
+    expect(message.sourceService).toBe('grades');
+    expect(message.metadata).toEqual({ courseSectionId: 'section-1' });
   }, 10000);
 
   it('publishes GRADE_MODIFIED for a correction to an existing grade', async () => {
@@ -115,5 +133,6 @@ describe('GradesService audit publishing (integration)', () => {
     ]).then(([, msg]) => msg);
 
     expect(message.eventType).toBe(AuditEventType.GRADE_MODIFIED);
+    expect(message.sourceService).toBe('grades');
   }, 10000);
 });

@@ -26,9 +26,10 @@ const nextConfig = {
 
     return [
       { source: '/identity/:path*', destination: `${gatewayOrigin}/identity/:path*` },
-      { source: '/student-profile/:path*', destination: `${gatewayOrigin}/student-profile/:path*` },
-      { source: '/enrollment/:path*', destination: `${gatewayOrigin}/enrollment/:path*` },
-      { source: '/grades/:path*', destination: `${gatewayOrigin}/grades/:path*` },
+      { source: '/student-profile/:path+', destination: `${gatewayOrigin}/student-profile/:path+` },
+      { source: '/enrollment/:path+', destination: `${gatewayOrigin}/enrollment/:path+` },
+      { source: '/grades', destination: `${gatewayOrigin}/grades` },
+      { source: '/grades/:path+', destination: `${gatewayOrigin}/grades/:path+` },
     ];
   },
 };

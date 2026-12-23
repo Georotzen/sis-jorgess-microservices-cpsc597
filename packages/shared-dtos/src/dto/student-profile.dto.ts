@@ -4,6 +4,8 @@ import {
   IsPhoneNumber,
   IsString,
   MaxLength,
+  ValidateIf,
+  isPhoneNumber,
 } from 'class-validator';
 
 /**
@@ -28,6 +30,7 @@ export class CreateStudentProfileDto {
   dateOfBirth!: string; // SENSITIVE
 
   @IsOptional()
+  @ValidateIf((_object, value) => !isPhoneNumber(value, 'US'))
   @IsPhoneNumber()
   phoneNumber?: string; // SENSITIVE
 
@@ -44,8 +47,9 @@ export class CreateStudentProfileDto {
 
 export class UpdateStudentProfileDto {
   @IsOptional()
+  @ValidateIf((_object, value) => !isPhoneNumber(value, 'US'))
   @IsPhoneNumber()
-  phoneNumber?: string; // SENSITIVE
+  phoneNumber?: string | null; // SENSITIVE
 
   @IsOptional()
   @IsString()

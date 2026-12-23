@@ -38,6 +38,18 @@ export class CourseSection {
   @Column({ name: 'enrolled_count', type: 'int', default: 0 })
   enrolledCount!: number;
 
+  @Column({
+    type: 'numeric',
+    precision: 5,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (value: number | null) => value,
+      from: (value: string | null) => value === null ? null : Number(value),
+    },
+  })
+  credits!: number | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

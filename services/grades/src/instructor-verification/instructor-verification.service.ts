@@ -1,6 +1,35 @@
 import { Injectable } from '@nestjs/common';
 import axios from 'axios';
-import { NotInstructorOfRecordException } from '@sis/shared-errors';
+import { EnrollmentStatus, LetterGrade } from '@sis/shared-dtos';
+import {
+  ForbiddenActionException,
+  NotInstructorOfRecordException,
+} from '@sis/shared-errors';
+
+interface SectionEnrollment {
+  id: string;
+  studentId: string;
+  status: EnrollmentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isSectionEnrollment(value: unknown): value is SectionEnrollment {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.studentId === 'string' &&
+    Object.values(EnrollmentStatus).some((status) => status === value.status) &&
+    typeof value.createdAt === 'string' &&
+    Number.isFinite(Date.parse(value.createdAt)) &&
+    typeof value.updatedAt === 'string' &&
+    Number.isFinite(Date.parse(value.updatedAt))
+  );
+}
 
 /**
  * Confirms, against Enrollment's own authoritative CourseSection record
@@ -63,6 +92,57 @@ export class InstructorVerificationService {
 
     if (section.instructorUserId !== instructorUserId) {
       throw new NotInstructorOfRecordException();
+    }
+  }
+
+  async assertStudentEligible(
+    courseSectionId: string,
+    studentId: string,
+    letterGrade: LetterGrade,
+    authorizationHeader: string | undefined,
+  ): Promise<void> {
+    if (!authorizationHeader) {
+      throw new ForbiddenActionException(
+        'Missing credentials required to verify student enrollment',
+      );
+    }
+
+    let enrollments: SectionEnrollment[];
+    try {
+      const response = await axios.get<unknown>(
+        `${this.enrollmentServiceUrl}/enrollment/sections/${encodeURIComponent(courseSectionId)}/roster`,
+        { headers: { authorization: authorizationHeader }, timeout: 5000 },
+      );
+      if (
+        !Array.isArray(response.data) ||
+        !response.data.every(isSectionEnrollment)
+      ) {
+        throw new Error('Enrollment returned an invalid section roster');
+      }
+      enrollments = response.data;
+    } catch {
+      throw new ForbiddenActionException(
+        'Could not verify student enrollment for this course section',
+      );
+    }
+
+    const latest = enrollments
+      .filter((enrollment) => enrollment.studentId === studentId)
+      .sort(
+        (left, right) =>
+          Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
+          Date.parse(right.createdAt) - Date.parse(left.createdAt) ||
+          right.id.localeCompare(left.id),
+      )[0];
+
+    const eligible =
+      latest?.status === EnrollmentStatus.ENROLLED ||
+      latest?.status === EnrollmentStatus.COMPLETED ||
+      (latest?.status === EnrollmentStatus.DROPPED && letterGrade === 'W');
+    if (!eligible) {
+      throw new ForbiddenActionException(
+        'Student is not eligible to receive this grade for the course section',
+      );
     }
   }
 }

@@ -1,5 +1,9 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { CreateCourseSectionDto, Role, STAFF_ROLES } from '@sis/shared-dtos';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  CreateCourseSectionDto,
+  STAFF_ROLES,
+  UpdateCourseSectionCreditsDto,
+} from '@sis/shared-dtos';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -17,6 +21,17 @@ export class CourseSectionController {
   @Roles(...STAFF_ROLES)
   create(@Body() dto: CreateCourseSectionDto): Promise<CourseSection> {
     return this.sections.create(dto);
+  }
+
+  /** Faculty/Administrator may set or correct a section's credit units. */
+  @Patch(':id/credits')
+  @UseGuards(RolesGuard)
+  @Roles(...STAFF_ROLES)
+  updateCredits(
+    @Param('id') id: string,
+    @Body() dto: UpdateCourseSectionCreditsDto,
+  ): Promise<CourseSection> {
+    return this.sections.updateCredits(id, dto);
   }
 
   /**

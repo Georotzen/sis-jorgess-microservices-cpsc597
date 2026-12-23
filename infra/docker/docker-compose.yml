@@ -19,9 +19,9 @@ services:
     image: postgres:16-alpine
     container_name: postgres
     environment:
-      POSTGRES_DB2: "${POSTGRES_DB2}"
-      POSTGRES_USER2: "${POSTGRES_USER2}"
-      POSTGRES_PASSWORD2: "${POSTGRES_PASSWORD2}"
+      POSTGRES_DB: "${POSTGRES_DB2}"
+      POSTGRES_USER: "${POSTGRES_USER2}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD2}"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     ports:
@@ -169,12 +169,18 @@ services:
       - "9080:8080"
     networks: [sis-net]
     restart: unless-stopped
+    environment:
+      KC_HEALTH_ENABLED: "true"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health/ready"]
-      interval: 1m30s
-      timeout: 30s
+      test:
+        [
+          "CMD-SHELL",
+          "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; IFS=\" \" read -r protocol status _ <&3; test \"$$status\" = 200'",
+        ]
+      interval: 30s
+      timeout: 5s
       retries: 5
-      start_period: 30s
+      start_period: 60s
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
@@ -189,9 +195,9 @@ services:
     networks: [sis-net]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:15672/health"]
-      interval: 1m30s
-      timeout: 30s
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 30s
+      timeout: 10s
       retries: 5
       start_period: 30s
 
@@ -207,11 +213,11 @@ services:
     networks: [sis-net]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8200/v1/health"]
-      interval: 1m30s
-      timeout: 30s
+      test: ["CMD", "wget", "-qO-", "-T", "3", "http://127.0.0.1:8200/v1/sys/health"]
+      interval: 30s
+      timeout: 5s
       retries: 5
-      start_period: 30s
+      start_period: 10s
 
   # ---------------------------------------------------------
   # Application Layer — NestJS Microservices + Gateway
@@ -231,9 +237,9 @@ services:
   # Phase 5: Static Next.js client, built as pure static output (no runtime)
   client:
     image: 9574/client:latest
-    #  build:
-    #    context: ../../
-    #    dockerfile: apps/client/Dockerfile
+    build:
+      context: ../../
+      dockerfile: apps/client/Dockerfile
     expose:
       - "3000"
     networks: [sis-net]
@@ -264,11 +270,11 @@ services:
 
   gateway:
     image: 9574/gateway:latest
+    build:
+      context: ../../
+      dockerfile: services/gateway/Dockerfile
     expose:
       - "3000"
-    #  build:
-    #    context: ../../
-    #    dockerfile: services/gateway/Dockerfile
     env_file: 
       - path: ../secrets/gateway.env
         required: false
@@ -286,11 +292,11 @@ services:
 
   identity:
     image: 9574/identity:latest
+    build:
+      context: ../../
+      dockerfile: services/identity/Dockerfile
     expose:
       - "3001"
-    #  build:
-    #    context: ../../
-    #    dockerfile: services/identity/Dockerfile
     env_file:
       - path: ../secrets/identity-service.env
         required: false
@@ -298,6 +304,8 @@ services:
         required: false
     environment:
       DATABASE_HOST: identity-db
+      KEYCLOAK_BASE_URL: http://keycloak:8080
+      NODE_ENV: development
     depends_on:
       identity-db:
         condition: service_healthy
@@ -324,8 +332,10 @@ services:
     env_file: 
       - path: ../secrets/student-profile.env
         required: false
-    #    environment:
-    #      DATABASE_HOST: student-profile-db
+    environment:
+      DATABASE_HOST: student-profile-db
+      KEYCLOAK_BASE_URL: http://keycloak:8080
+      NODE_ENV: development
     depends_on:
       student-profile-db:
         condition: service_healthy
@@ -339,22 +349,25 @@ services:
       start_period: 30s
   enrollment:
     image: 9574/enrollment:latest
+    build:
+      context: ../../
+      dockerfile: services/enrollment/Dockerfile
     expose:
       - "3005"
-    #  build:
-    #    context: ../../
-    #    dockerfile: services/enrollment/Dockerfile
-    env_file: 
+    env_file:
       - path: ../secrets/enrollment.env
         required: false
     environment:
       PORT: "3005"
-    #    environment:
-    #      DATABASE_HOST: enrollment-db
+      DATABASE_HOST: enrollment-db
+      KEYCLOAK_BASE_URL: http://keycloak:8080
+      NODE_ENV: development
     depends_on:
       enrollment-db:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
     networks: [sis-net]
     restart: unless-stopped
@@ -367,23 +380,28 @@ services:
 
   grades:
     image: 9574/grades:latest
+    build:
+      context: ../../
+      dockerfile: services/grades/Dockerfile
     expose:
       - "3003"
-    #  build:
-    #    context: ../../
-    #    dockerfile: services/grades/Dockerfile
     env_file:
       - path: ../secrets/grades.env
         required: false
     environment:
       PORT: "3003"
       ENROLLMENT_SERVICE_URL: "http://enrollment:3005"
-    #    environment:
-    #      DATABASE_HOST: grades-db
+      DATABASE_HOST: grades-db
+      KEYCLOAK_BASE_URL: http://keycloak:8080
+      NODE_ENV: development
     depends_on:
       grades-db:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      enrollment:
         condition: service_healthy
     networks: [sis-net]
     restart: unless-stopped

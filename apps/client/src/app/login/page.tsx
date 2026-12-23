@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useAuthStore } from '@/store/auth';
+import { decodeAuthToken, getApplicationRoles, useAuthStore } from '@/store/auth';
 import apiCall from '@/lib/api';
 import { FormEvent, useState } from 'react';
 
@@ -28,19 +28,18 @@ export default function LoginPage() {
         expiresIn: number;
         tokenType: string;
       };
-      
+
+      const decoded = decodeAuthToken(response.accessToken);
+      const roles = getApplicationRoles(decoded);
+
       // Extract token. For now, store accessToken; refreshToken can be stored separately
       setToken(response.accessToken);
       
-      // Decode JWT to get user info (email is in the token claims)
-      // For now, create a basic user object from the token
-      // TODO: Call /identity/me or similar to get full user profile
-      const decoded = JSON.parse(atob(response.accessToken.split('.')[1]));
       setUser({
         id: decoded.sub,
         email: decoded.email || email,
         name: decoded.name || email.split('@')[0],
-        role: decoded.realm_access?.roles?.[0] || 'student',
+        roles,
       });
 
       // Redirect to dashboard using Next.js router
