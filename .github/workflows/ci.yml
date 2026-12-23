@@ -3,18 +3,59 @@ name: CI
 on:
   push:
     paths:
+      - ".github/workflows/**"
+      - "jest.config.cjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - "services/**"
       - "apps/**"
       - "packages/**"
+      - "turbo.json"
   pull_request:
     paths:
+      - ".github/workflows/**"
+      - "jest.config.cjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - "services/**"
       - "apps/**"
       - "packages/**"
+      - "turbo.json"
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    env:
+      TEST_DATABASE_HOST: localhost
+      TEST_DATABASE_PORT: 5432
+      RABBITMQ_URL: amqp://ci_user:ci_password@localhost:5672
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      rabbitmq:
+        image: rabbitmq:3-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: ci_user
+          RABBITMQ_DEFAULT_PASS: ci_password
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v3
@@ -25,6 +66,16 @@ jobs:
           node-version: 20
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+      - name: Create test databases
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for service in audit enrollment grades; do
+            psql --host localhost --username postgres --dbname postgres \
+              --command="CREATE ROLE ${service}_svc LOGIN PASSWORD 'changeme';"
+            psql --host localhost --username postgres --dbname postgres \
+              --command="CREATE DATABASE ${service}_test OWNER ${service}_svc;"
+          done
       - run: pnpm run lint
       - run: pnpm run test
       - run: pnpm run build

@@ -8,7 +8,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "turbo run lint",
-    "test": "turbo run test"
+    "test": "turbo run test --concurrency=1"
   },
   "keywords": [
     "NextJS",
@@ -19,12 +19,14 @@
   "author": "Jorge Sanchez / Software Engineer",
   "license": "ISC",
   "devDependencies": {
+    "@jest/globals": "^29.7.0",
     "@typescript-eslint/eslint-plugin": "^8.66.0",
     "@typescript-eslint/parser": "^8.66.0",
     "eslint": "^10.8.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.6",
     "prettier": "^3.9.6",
+    "ts-jest": "^29.4.12",
     "turbo": "^2.0.0",
     "typescript": "^5.5.0"
   },
