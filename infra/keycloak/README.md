@@ -38,6 +38,19 @@ Every `secret` value in `realm-export.json` is a placeholder
 (`CHANGE_ME_IN_VAULT`). Generate real secrets, store them in HashiCorp
 Vault (or your KMS), and inject them into each service via environment
 variables at deploy time — never commit real secrets to source control.
+Because the realm JSON does not expand environment variables, a fresh
+realm import requires the client values to match the service environments:
+
+- `sis-gateway`: `infra/secrets/gateway.env`
+- `sis-identity-admin` and `sis-identity-password-grant`:
+  `infra/secrets/identity-service.env`
+
+Keep the tracked realm export at placeholders. For a fresh import, create
+a protected copy outside the repository, set its client secrets, and use a
+local Compose override to mount that copy instead of `realm-export.json`.
+The default Compose mount imports the placeholders as literal secrets; it
+does not inject values from Vault or the service environment files. Existing
+realms are not updated by the startup import.
 
 ## Registration flow
 

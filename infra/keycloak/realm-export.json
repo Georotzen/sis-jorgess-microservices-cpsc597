@@ -37,7 +37,11 @@
       "enabled": true,
       "serviceAccountClientId": "sis-identity-admin",
       "clientRoles": {
-        "realm-management": ["manage-users", "view-users", "view-realm"]
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "view-realm"
+        ]
       }
     }
   ],
@@ -49,7 +53,7 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
-      "secret": "ObOq37khKtnGuu3fxT0wicCgLtH6yVDH",
+      "secret": "CHANGE_ME_IN_VAULT",
       "attributes": {
         "token.endpoint.auth.signing.alg": "RS256"
       }
@@ -61,7 +65,7 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
-      "secret": "gXyTXmTZ0BWx6N8z2394dsXG5VZnheeN"
+      "secret": "CHANGE_ME_IN_VAULT"
     },
     {
       "clientId": "sis-identity-password-grant",
@@ -70,7 +74,7 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
       "serviceAccountsEnabled": false,
-      "secret": "gUVEigYFIK7DsbVwVuPAk15fo4RDQLS0"
+      "secret": "CHANGE_ME_IN_VAULT"
     }
   ]
 }
