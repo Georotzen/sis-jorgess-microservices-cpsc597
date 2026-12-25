@@ -21,6 +21,16 @@ spec:
         image: 9574/audit:latest
         ports:
         - containerPort: 3004
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3004
+          initialDelaySeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 3004
+          initialDelaySeconds: 5
         env:
         - name: NODE_ENV
           value: "production"

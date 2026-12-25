@@ -10,5 +10,6 @@ import { AuthModule } from '../auth/auth.module';
   imports: [TypeOrmModule.forFeature([AuditRecord]), AuthModule],
   controllers: [AuditController],
   providers: [AuditPersistenceService, AuditConsumerService],
+  exports: [AuditConsumerService],
 })
 export class AuditModule {}

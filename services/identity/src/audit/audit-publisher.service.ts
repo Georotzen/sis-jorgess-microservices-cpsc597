@@ -20,25 +20,93 @@ export class AuditPublisherService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AuditPublisherService.name);
   private connection: amqplib.ChannelModel | null = null;
   private channel: amqplib.Channel | null = null;
+  private connecting: Promise<void> | null = null;
+  private retryTimer: NodeJS.Timeout | null = null;
+  private stopping = false;
   private readonly exchange = process.env.RABBITMQ_AUDIT_EXCHANGE ?? 'sis.audit';
+  private readonly queue = process.env.RABBITMQ_AUDIT_QUEUE ?? 'audit.events';
 
   async onModuleInit(): Promise<void> {
+    await this.connect();
+  }
+
+  private connect(): Promise<void> {
+    if (this.connecting) return this.connecting;
+    this.connecting = this.connectOnce().finally(() => {
+      this.connecting = null;
+      if (!this.channel && !this.stopping) this.scheduleRetry();
+    });
+    return this.connecting;
+  }
+
+  private scheduleRetry(): void {
+    if (this.stopping || this.retryTimer) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.connect();
+    }, 5000);
+  }
+
+  private async connectOnce(): Promise<void> {
+    let connection: amqplib.ChannelModel | null = null;
     try {
-      this.connection = await amqplib.connect(
+      connection = await amqplib.connect(
         process.env.RABBITMQ_URL ?? 'amqp://localhost:5672',
+        { timeout: 10000 },
       );
-      this.channel = await this.connection.createChannel();
-      await this.channel.assertExchange(this.exchange, 'topic', {
+      if (this.stopping) {
+        await connection.close();
+        return;
+      }
+      this.connection = connection;
+      const currentConnection = connection;
+      connection.on('error', (err) => this.logger.error('RabbitMQ connection error', err));
+      connection.on('close', () => this.connectionLost(currentConnection));
+      const channel = await connection.createChannel();
+      channel.on('error', (err) => this.logger.error('RabbitMQ publisher channel error', err));
+      channel.on('close', () => this.connectionLost(currentConnection));
+      await channel.assertExchange(this.exchange, 'topic', { durable: true });
+      await channel.assertExchange(`${this.exchange}.dlx`, 'fanout', { durable: true });
+      await channel.assertQueue(`${this.queue}.dead-letter`, { durable: true });
+      await channel.bindQueue(`${this.queue}.dead-letter`, `${this.exchange}.dlx`, '');
+      await channel.assertQueue(this.queue, {
         durable: true,
+        deadLetterExchange: `${this.exchange}.dlx`,
       });
+      await channel.bindQueue(this.queue, this.exchange, '#');
+      if (this.stopping || this.connection !== connection) {
+        await connection.close().catch((err: Error) => this.logger.debug(`RabbitMQ connection already closed: ${err.message}`));
+        return;
+      }
+      this.channel = channel;
     } catch (err) {
       this.logger.error('Failed to connect to RabbitMQ for audit publishing', err as Error);
+      if (connection) {
+        if (this.connection === connection) this.connection = null;
+        await connection.close().catch((closeErr: Error) => this.logger.debug(`RabbitMQ connection already closed: ${closeErr.message}`));
+      }
     }
   }
 
+  private connectionLost(connection: amqplib.ChannelModel): void {
+    if (this.connection !== connection) return;
+    this.connection = null;
+    this.channel = null;
+    if (!this.stopping) {
+      this.logger.warn('RabbitMQ audit publisher disconnected; retrying');
+      this.scheduleRetry();
+    }
+    void connection.close().catch((err: Error) => this.logger.debug(`RabbitMQ connection already closed: ${err.message}`));
+  }
+
   async onModuleDestroy(): Promise<void> {
-    await this.channel?.close();
-    await this.connection?.close();
+    this.stopping = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    await this.connecting;
+    const connection = this.connection;
+    this.connection = null;
+    this.channel = null;
+    if (connection) await connection.close();
   }
 
   async publish(

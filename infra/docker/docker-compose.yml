@@ -433,7 +433,7 @@ services:
     networks: [sis-net]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3004/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:3004/health/ready"]
       interval: 1m30s
       timeout: 30s
       retries: 5

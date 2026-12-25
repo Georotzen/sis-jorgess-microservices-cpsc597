@@ -36,6 +36,8 @@ All routes require a valid JWT and the `administrator` realm role.
   (max 200).
 - `GET /audit/events/:id` — a single record by its row id.
 - `GET /health` — unauthenticated liveness check.
+- `GET /health/ready` — returns 503 unless the audit consumer is
+  registered with RabbitMQ and the audit database responds.
 
 ## Messaging
 
@@ -50,6 +52,12 @@ All routes require a valid JWT and the `administrator` realm role.
 - Delivery is at-least-once. Duplicate redelivery is handled by a
   unique constraint on `event_id` (the id assigned by the *publishing*
   service) — `AuditPersistenceService.recordIfNew` is idempotent.
+- The consumer and publishers retry failed RabbitMQ connections every
+  five seconds and reconnect after a connection or channel closes.
+  Publishers declare the durable queue and its bindings before
+  publishing, so it can buffer events when the consumer is offline.
+  All services must use the same `RABBITMQ_AUDIT_EXCHANGE` and
+  `RABBITMQ_AUDIT_QUEUE` values.
 
 ## Known simplifications (call out in the STRIDE writeup)
 
@@ -59,6 +67,9 @@ All routes require a valid JWT and the `administrator` realm role.
   could occur without a corresponding audit event. Monitoring on
   publish failures (see each publisher's warning log) is the
   compensating control, not a guarantee this can't happen.
+- Publishers do not use broker confirms or an outbox; events sent
+  during an outage or lost before broker confirmation are not recovered
+  by reconnecting.
 - This consumer retries a failed persist exactly once before
   dead-lettering; it does not distinguish transient vs. permanent
   failures.
