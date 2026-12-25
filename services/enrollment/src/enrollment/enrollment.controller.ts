@@ -36,7 +36,7 @@ export class EnrollmentController {
     if (dto.studentId !== req.user.userId && !req.user.roles.includes(Role.ADMINISTRATOR)) {
       throw new ForbiddenActionException('You may only enroll yourself');
     }
-    return this.enrollments.create(dto);
+    return this.enrollments.create(dto, req.user.userId);
   }
 
   /**
@@ -88,7 +88,7 @@ export class EnrollmentController {
         'You may only drop your own enrollment; other status changes require Faculty/Administrator',
       );
     }
-    return this.enrollments.updateStatus(id, dto);
+    return this.enrollments.updateStatus(id, dto, req.user.userId);
   }
 
   private assertOwnerOrStaff(enrollment: Enrollment, user: AuthenticatedUser): void {

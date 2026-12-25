@@ -141,7 +141,7 @@ describe('EnrollmentService audit publishing (integration)', () => {
     await nextMessage();
 
     const [, message] = await Promise.all([
-      service.updateStatus(created.id, { status: EnrollmentStatus.DROPPED }),
+      service.updateStatus(created.id, { status: EnrollmentStatus.DROPPED }, 'student-2'),
       nextMessage(),
     ]);
 
@@ -169,7 +169,11 @@ describe('EnrollmentService audit publishing (integration)', () => {
     );
     await nextMessage(); // drain ENROLLMENT_CREATED
 
-    await service.updateStatus(created.id, { status: EnrollmentStatus.COMPLETED });
+    await service.updateStatus(
+      created.id,
+      { status: EnrollmentStatus.COMPLETED },
+      'student-3',
+    );
 
     // No ENROLLMENT_* event exists for COMPLETED, so nothing should
     // arrive; confirm by racing the wait against a short timeout.

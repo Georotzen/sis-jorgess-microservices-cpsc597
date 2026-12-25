@@ -6,9 +6,15 @@ import {
   EnrollmentCapacityExceededException,
   NotFoundAppException,
 } from '@sis/shared-errors';
-import { CreateEnrollmentDto, EnrollmentStatus, UpdateEnrollmentStatusDto } from '@sis/shared-dtos';
+import {
+  AuditEventType,
+  CreateEnrollmentDto,
+  EnrollmentStatus,
+  UpdateEnrollmentStatusDto,
+} from '@sis/shared-dtos';
 import { Enrollment } from './enrollment.entity';
 import { CourseSection } from '../course-section/course-section.entity';
+import { AuditPublisherService } from '../audit/audit-publisher.service';
 
 /** Statuses that count as "the student has a live claim on this section". */
 const ACTIVE_STATUSES: EnrollmentStatus[] = [
@@ -23,6 +29,7 @@ export class EnrollmentService {
     @InjectRepository(Enrollment)
     private readonly enrollmentRepo: Repository<Enrollment>,
     private readonly dataSource: DataSource,
+    private readonly audit: AuditPublisherService,
   ) {}
 
   /**
@@ -33,8 +40,8 @@ export class EnrollmentService {
    * to force someone into ENROLLED — that action should fail loudly if
    * there's genuinely no room, whereas a plain enroll-request shouldn't.
    */
-  async create(dto: CreateEnrollmentDto): Promise<Enrollment> {
-    return this.dataSource.transaction(async (manager) => {
+  async create(dto: CreateEnrollmentDto, actorUserId = dto.studentId): Promise<Enrollment> {
+    const enrollment = await this.dataSource.transaction(async (manager) => {
       // Lock the section row for the rest of this transaction. Without
       // this, two concurrent requests could both read
       // enrolledCount < capacity as true and both get seats, overshooting
@@ -70,6 +77,14 @@ export class EnrollmentService {
       });
       return manager.save(enrollment);
     });
+
+    await this.audit.publish(AuditEventType.ENROLLMENT_CREATED, {
+      actorUserId,
+      subjectUserId: enrollment.studentId,
+      metadata: { courseSectionId: enrollment.courseSectionId },
+    });
+
+    return enrollment;
   }
 
   async findById(id: string): Promise<Enrollment> {
@@ -96,8 +111,12 @@ export class EnrollmentService {
    * that don't cross the ENROLLED boundary (e.g. PENDING -> WAITLISTED)
    * don't touch enrolledCount at all.
    */
-  async updateStatus(id: string, dto: UpdateEnrollmentStatusDto): Promise<Enrollment> {
-    return this.dataSource.transaction(async (manager) => {
+  async updateStatus(
+    id: string,
+    dto: UpdateEnrollmentStatusDto,
+    actorUserId: string,
+  ): Promise<Enrollment> {
+    const { enrollment, previousStatus } = await this.dataSource.transaction(async (manager) => {
       const enrollment = await manager.findOne(Enrollment, {
         where: { id },
         lock: { mode: 'pessimistic_write' },
@@ -106,6 +125,7 @@ export class EnrollmentService {
         throw new NotFoundAppException(`Enrollment ${id} not found`);
       }
 
+      const previousStatus = enrollment.status;
       const wasEnrolled = enrollment.status === EnrollmentStatus.ENROLLED;
       const willBeEnrolled = dto.status === EnrollmentStatus.ENROLLED;
 
@@ -132,7 +152,20 @@ export class EnrollmentService {
       }
 
       enrollment.status = dto.status;
-      return manager.save(enrollment);
+      return { enrollment: await manager.save(enrollment), previousStatus };
     });
+
+    if (
+      previousStatus !== enrollment.status &&
+      enrollment.status === EnrollmentStatus.DROPPED
+    ) {
+      await this.audit.publish(AuditEventType.ENROLLMENT_DROPPED, {
+        actorUserId,
+        subjectUserId: enrollment.studentId,
+        metadata: { courseSectionId: enrollment.courseSectionId },
+      });
+    }
+
+    return enrollment;
   }
 }

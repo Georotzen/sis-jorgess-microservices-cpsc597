@@ -30,11 +30,15 @@ describe('EnrollmentService status locking', () => {
       ),
     };
 
-    const service = new EnrollmentService({} as never, dataSource as never);
+    const service = new EnrollmentService(
+      {} as never,
+      dataSource as never,
+      { publish: jest.fn() } as never,
+    );
 
     await service.updateStatus(enrollment.id, {
       status: EnrollmentStatus.DROPPED,
-    });
+    }, 'student-1');
 
     expect(manager.findOne).toHaveBeenNthCalledWith(1, Enrollment, {
       where: { id: 'enrollment-1' },
@@ -66,11 +70,15 @@ describe('EnrollmentService status locking', () => {
         work(manager),
       ),
     };
-    const service = new EnrollmentService({} as never, dataSource as never);
+    const service = new EnrollmentService(
+      {} as never,
+      dataSource as never,
+      { publish: jest.fn() } as never,
+    );
 
     await service.updateStatus(enrollment.id, {
       status: EnrollmentStatus.PENDING,
-    });
+    }, 'faculty-1');
 
     expect(manager.findOne).toHaveBeenCalledTimes(1);
     expect(manager.save).toHaveBeenCalledWith(enrollment);
@@ -99,7 +107,11 @@ describe('EnrollmentService capacity waitlisting', () => {
         work(manager),
       ),
     };
-    const service = new EnrollmentService({} as never, dataSource as never);
+    const service = new EnrollmentService(
+      {} as never,
+      dataSource as never,
+      { publish: jest.fn() } as never,
+    );
 
     const created = await service.create({
       studentId: 'student-1',

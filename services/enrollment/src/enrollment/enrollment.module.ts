@@ -5,6 +5,7 @@ import { EnrollmentService } from './enrollment.service';
 import { EnrollmentController } from './enrollment.controller';
 import { CourseSectionModule } from '../course-section/course-section.module';
 import { AuthModule } from '../auth/auth.module';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { AuthModule } from '../auth/auth.module';
     // registered in this module graph.
     CourseSectionModule,
     AuthModule,
+    AuditModule,
   ],
   controllers: [EnrollmentController],
   providers: [EnrollmentService],
