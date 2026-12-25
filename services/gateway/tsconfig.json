@@ -2,7 +2,7 @@
   "compilerOptions": {
     "types": ["jest", "node"],
     "target": "ES2022",
-    "module": "CommonJS",
+    "module": "Node16",
 
     "strict": true,
     "noImplicitAny": true,
@@ -11,7 +11,7 @@
 
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
-    "moduleResolution": "node",
+    "moduleResolution": "Node16",
     "esModuleInterop": true,
     "resolveJsonModule": true,
 
