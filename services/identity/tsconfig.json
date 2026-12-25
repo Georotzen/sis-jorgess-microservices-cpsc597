@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "CommonJS",
+    "module": "Node16",
 
     "strict": true,
     "noImplicitAny": true,
@@ -11,8 +11,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
 
-    "moduleResolution": "node",
-    "esModuleInterop": true,
+    "moduleResolution": "Node16",
     "resolveJsonModule": true,
 
     "skipLibCheck": true,

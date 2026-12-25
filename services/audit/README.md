@@ -28,9 +28,10 @@ This service owns its own dedicated PostgreSQL database (`audit`, via
 
 ## Tests
 
-The integration suites reset their configured database schema and must use
-disposable PostgreSQL and RabbitMQ instances. Jest runs these suites serially
-because they share the test database.
+`pnpm --filter @sis/audit test` type-checks the source and tests before
+running Jest. The integration suites reset their configured database schema
+and must use disposable PostgreSQL and RabbitMQ instances. Jest runs these
+suites serially because they share the test database.
 
 ## Endpoints
 
