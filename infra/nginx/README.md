@@ -72,6 +72,9 @@ Nginx does not make authorization decisions — it has no knowledge of
 JWTs or roles. That stays entirely in the Gateway and each backend
 service, per the architecture's defense-in-depth principle.
 
+Nginx sends the upstream service name as `Host` so Istio can select the
+service's mTLS cluster. The original host is passed in `X-Forwarded-Host`.
+
 ## Verified locally
 
 This config was syntax-checked (`nginx -t`) and smoke-tested against a

@@ -28,10 +28,10 @@ spec:
           subPath: nginx.conf
         - name: nginx-certs
           mountPath: /etc/nginx/certs
-    volumes:
-    - name: nginx-conf
-      configMap:
-        name: nginx-conf
-    - name: nginx-certs
-      secret:
-        secretName: nginx-certs
+      volumes:
+      - name: nginx-conf
+        configMap:
+          name: nginx-conf
+      - name: nginx-certs
+        secret:
+          secretName: nginx-certs
