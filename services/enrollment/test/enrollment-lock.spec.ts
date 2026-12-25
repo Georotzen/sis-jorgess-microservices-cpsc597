@@ -1,6 +1,8 @@
 import { jest, describe, it, expect } from '@jest/globals';
 import { EnrollmentStatus } from '@sis/shared-dtos';
-import { Enrollment } from '../src/enrollment/enrollment.entity';
+import { EnrollmentAlreadyExistsException } from '@sis/shared-errors';
+import { QueryFailedError } from 'typeorm';
+import { ACTIVE_ENROLLMENT_INDEX, Enrollment } from '../src/enrollment/enrollment.entity';
 import { CourseSection } from '../src/course-section/course-section.entity';
 import { EnrollmentService } from '../src/enrollment/enrollment.service';
 
@@ -126,5 +128,43 @@ describe('EnrollmentService capacity waitlisting', () => {
       Enrollment,
       expect.objectContaining({ status: EnrollmentStatus.WAITLISTED }),
     );
+  });
+});
+
+describe('EnrollmentService database conflicts', () => {
+  it('translates a concurrent active-enrollment constraint violation', async () => {
+    const error = new QueryFailedError('INSERT', [], Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      constraint: ACTIVE_ENROLLMENT_INDEX,
+    }));
+    const service = new EnrollmentService(
+      {} as never,
+      { transaction: async () => { throw error; } } as never,
+      {} as never,
+    );
+
+    await expect(service.create({
+      studentId: 'student-1',
+      courseSectionId: 'section-1',
+      termId: 'term-1',
+    })).rejects.toBeInstanceOf(EnrollmentAlreadyExistsException);
+  });
+
+  it('does not mask unrelated database errors', async () => {
+    const error = new QueryFailedError('INSERT', [], Object.assign(new Error('duplicate key'), {
+      code: '23505',
+      constraint: 'another_constraint',
+    }));
+    const service = new EnrollmentService(
+      {} as never,
+      { transaction: async () => { throw error; } } as never,
+      {} as never,
+    );
+
+    await expect(service.create({
+      studentId: 'student-1',
+      courseSectionId: 'section-1',
+      termId: 'term-1',
+    })).rejects.toBe(error);
   });
 });

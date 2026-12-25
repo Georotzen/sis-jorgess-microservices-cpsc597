@@ -8,16 +8,19 @@ import {
 } from 'typeorm';
 import { EnrollmentStatus } from '@sis/shared-dtos';
 
+export const ACTIVE_ENROLLMENT_INDEX = 'UQ_enrollments_active_student_section';
+export const ACTIVE_ENROLLMENT_STATUSES = [
+  EnrollmentStatus.PENDING,
+  EnrollmentStatus.ENROLLED,
+  EnrollmentStatus.WAITLISTED,
+];
+
 @Entity({ name: 'enrollments' })
-// A student may have more than one historical row for the same section
-// (e.g. drop and re-add across terms isn't possible since termId is
-// fixed per section, but a DROPPED row plus a fresh attempt could still
-// exist) — so this is a lookup index, not a uniqueness constraint.
-// Active-enrollment uniqueness (no two non-DROPPED rows for the same
-// student+section) is enforced in EnrollmentService, not the schema,
-// because "active" depends on `status` and Postgres partial unique
-// indexes aren't worth the added migration complexity for a capstone.
 @Index(['studentId', 'courseSectionId'])
+@Index(ACTIVE_ENROLLMENT_INDEX, ['studentId', 'courseSectionId'], {
+  unique: true,
+  where: `"status" IN (${ACTIVE_ENROLLMENT_STATUSES.map((status) => `'${status}'`).join(', ')})`,
+})
 export class Enrollment {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

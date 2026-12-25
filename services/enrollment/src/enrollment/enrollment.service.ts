@@ -1,27 +1,24 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { Injectable } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { DataSource, In, Not, QueryFailedError, Repository } from "typeorm";
 import {
   EnrollmentAlreadyExistsException,
   EnrollmentCapacityExceededException,
   NotFoundAppException,
-} from '@sis/shared-errors';
+} from "@sis/shared-errors";
 import {
   AuditEventType,
   CreateEnrollmentDto,
   EnrollmentStatus,
   UpdateEnrollmentStatusDto,
-} from '@sis/shared-dtos';
-import { Enrollment } from './enrollment.entity';
-import { CourseSection } from '../course-section/course-section.entity';
-import { AuditPublisherService } from '../audit/audit-publisher.service';
-
-/** Statuses that count as "the student has a live claim on this section". */
-const ACTIVE_STATUSES: EnrollmentStatus[] = [
-  EnrollmentStatus.PENDING,
-  EnrollmentStatus.ENROLLED,
-  EnrollmentStatus.WAITLISTED,
-];
+} from "@sis/shared-dtos";
+import {
+  ACTIVE_ENROLLMENT_INDEX,
+  ACTIVE_ENROLLMENT_STATUSES,
+  Enrollment,
+} from "./enrollment.entity";
+import { CourseSection } from "../course-section/course-section.entity";
+import { AuditPublisherService } from "../audit/audit-publisher.service";
 
 @Injectable()
 export class EnrollmentService {
@@ -40,43 +37,56 @@ export class EnrollmentService {
    * to force someone into ENROLLED — that action should fail loudly if
    * there's genuinely no room, whereas a plain enroll-request shouldn't.
    */
-  async create(dto: CreateEnrollmentDto, actorUserId = dto.studentId): Promise<Enrollment> {
-    const enrollment = await this.dataSource.transaction(async (manager) => {
-      // Lock the section row for the rest of this transaction. Without
-      // this, two concurrent requests could both read
-      // enrolledCount < capacity as true and both get seats, overshooting
-      // capacity — Postgres blocks the second transaction's lock
-      // acquisition until the first commits or rolls back.
-      const section = await manager.findOne(CourseSection, {
-        where: { id: dto.courseSectionId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!section) {
-        throw new NotFoundAppException(`Course section ${dto.courseSectionId} not found`);
-      }
+  async create(
+    dto: CreateEnrollmentDto,
+    actorUserId = dto.studentId,
+  ): Promise<Enrollment> {
+    const enrollment = await this.withEnrollmentConflict(
+      this.dataSource.transaction(async (manager) => {
+        // Lock the section row for the rest of this transaction. Without
+        // this, two concurrent requests could both read
+        // enrolledCount < capacity as true and both get seats, overshooting
+        // capacity — Postgres blocks the second transaction's lock
+        // acquisition until the first commits or rolls back.
+        const section = await manager.findOne(CourseSection, {
+          where: { id: dto.courseSectionId },
+          lock: { mode: "pessimistic_write" },
+        });
+        if (!section) {
+          throw new NotFoundAppException(
+            `Course section ${dto.courseSectionId} not found`,
+          );
+        }
 
-      const existing = await manager.findOne(Enrollment, {
-        where: { studentId: dto.studentId, courseSectionId: dto.courseSectionId },
-      });
-      if (existing && ACTIVE_STATUSES.includes(existing.status)) {
-        throw new EnrollmentAlreadyExistsException();
-      }
+        const existing = await manager.findOne(Enrollment, {
+          where: {
+            studentId: dto.studentId,
+            courseSectionId: dto.courseSectionId,
+            status: In(ACTIVE_ENROLLMENT_STATUSES),
+          },
+        });
+        if (existing) {
+          throw new EnrollmentAlreadyExistsException();
+        }
 
-      const hasRoom = section.enrolledCount < section.capacity;
+        const hasRoom = section.enrolledCount < section.capacity;
 
-      if (hasRoom) {
-        section.enrolledCount += 1;
-        await manager.save(section);
-      }
+        if (hasRoom) {
+          section.enrolledCount += 1;
+          await manager.save(section);
+        }
 
-      const enrollment = manager.create(Enrollment, {
-        studentId: dto.studentId,
-        courseSectionId: dto.courseSectionId,
-        termId: dto.termId,
-        status: hasRoom ? EnrollmentStatus.ENROLLED : EnrollmentStatus.WAITLISTED,
-      });
-      return manager.save(enrollment);
-    });
+        const enrollment = manager.create(Enrollment, {
+          studentId: dto.studentId,
+          courseSectionId: dto.courseSectionId,
+          termId: dto.termId,
+          status: hasRoom
+            ? EnrollmentStatus.ENROLLED
+            : EnrollmentStatus.WAITLISTED,
+        });
+        return manager.save(enrollment);
+      }),
+    );
 
     await this.audit.publish(AuditEventType.ENROLLMENT_CREATED, {
       actorUserId,
@@ -116,44 +126,63 @@ export class EnrollmentService {
     dto: UpdateEnrollmentStatusDto,
     actorUserId: string,
   ): Promise<Enrollment> {
-    const { enrollment, previousStatus } = await this.dataSource.transaction(async (manager) => {
-      const enrollment = await manager.findOne(Enrollment, {
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!enrollment) {
-        throw new NotFoundAppException(`Enrollment ${id} not found`);
-      }
-
-      const previousStatus = enrollment.status;
-      const wasEnrolled = enrollment.status === EnrollmentStatus.ENROLLED;
-      const willBeEnrolled = dto.status === EnrollmentStatus.ENROLLED;
-
-      if (wasEnrolled !== willBeEnrolled) {
-        const section = await manager.findOne(CourseSection, {
-          where: { id: enrollment.courseSectionId },
-          lock: { mode: 'pessimistic_write' },
+    const { enrollment, previousStatus } = await this.withEnrollmentConflict(
+      this.dataSource.transaction(async (manager) => {
+        const enrollment = await manager.findOne(Enrollment, {
+          where: { id },
+          lock: { mode: "pessimistic_write" },
         });
-        if (!section) {
-          throw new NotFoundAppException(
-            `Course section ${enrollment.courseSectionId} not found`,
-          );
+        if (!enrollment) {
+          throw new NotFoundAppException(`Enrollment ${id} not found`);
         }
 
-        if (willBeEnrolled) {
-          if (section.enrolledCount >= section.capacity) {
-            throw new EnrollmentCapacityExceededException();
+        const previousStatus = enrollment.status;
+        const wasEnrolled = enrollment.status === EnrollmentStatus.ENROLLED;
+        const willBeEnrolled = dto.status === EnrollmentStatus.ENROLLED;
+
+        if (
+          !ACTIVE_ENROLLMENT_STATUSES.includes(previousStatus) &&
+          ACTIVE_ENROLLMENT_STATUSES.includes(dto.status)
+        ) {
+          const existing = await manager.findOne(Enrollment, {
+            where: {
+              id: Not(id),
+              studentId: enrollment.studentId,
+              courseSectionId: enrollment.courseSectionId,
+              status: In(ACTIVE_ENROLLMENT_STATUSES),
+            },
+          });
+          if (existing) {
+            throw new EnrollmentAlreadyExistsException();
           }
-          section.enrolledCount += 1;
-        } else {
-          section.enrolledCount = Math.max(0, section.enrolledCount - 1);
         }
-        await manager.save(section);
-      }
 
-      enrollment.status = dto.status;
-      return { enrollment: await manager.save(enrollment), previousStatus };
-    });
+        if (wasEnrolled !== willBeEnrolled) {
+          const section = await manager.findOne(CourseSection, {
+            where: { id: enrollment.courseSectionId },
+            lock: { mode: "pessimistic_write" },
+          });
+          if (!section) {
+            throw new NotFoundAppException(
+              `Course section ${enrollment.courseSectionId} not found`,
+            );
+          }
+
+          if (willBeEnrolled) {
+            if (section.enrolledCount >= section.capacity) {
+              throw new EnrollmentCapacityExceededException();
+            }
+            section.enrolledCount += 1;
+          } else {
+            section.enrolledCount = Math.max(0, section.enrolledCount - 1);
+          }
+          await manager.save(section);
+        }
+
+        enrollment.status = dto.status;
+        return { enrollment: await manager.save(enrollment), previousStatus };
+      }),
+    );
 
     if (
       previousStatus !== enrollment.status &&
@@ -167,5 +196,20 @@ export class EnrollmentService {
     }
 
     return enrollment;
+  }
+
+  private async withEnrollmentConflict<T>(operation: Promise<T>): Promise<T> {
+    try {
+      return await operation;
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        error.driverError?.code === "23505" &&
+        error.driverError?.constraint === ACTIVE_ENROLLMENT_INDEX
+      ) {
+        throw new EnrollmentAlreadyExistsException();
+      }
+      throw error;
+    }
   }
 }

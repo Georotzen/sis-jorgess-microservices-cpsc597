@@ -4,6 +4,7 @@ import {
   CreateCourseSectionDto,
   UpdateCourseSectionCreditsDto,
 } from '@sis/shared-dtos';
+import { NotFoundAppException } from '@sis/shared-errors';
 import { Repository } from 'typeorm';
 import { CourseSection } from '../src/course-section/course-section.entity';
 import { CourseSectionService } from '../src/course-section/course-section.service';
@@ -49,16 +50,27 @@ describe('CourseSectionService credits', () => {
   });
 
   it('updates credits on an existing section', async () => {
-    const section = { id: 'section-1', credits: null } as CourseSection;
+    const section = { id: 'section-1', credits: 3.5 } as CourseSection;
     const repo = {
       findOne: jest.fn(async (_options: object) => section),
-      save: jest.fn(async (updated: CourseSection) => updated),
+      update: jest.fn(async () => ({ affected: 1 })),
     } as unknown as Repository<CourseSection>;
     const service = new CourseSectionService(repo);
 
     const updated = await service.updateCredits('section-1', { credits: 3.5 });
 
     expect(updated.credits).toBe(3.5);
-    expect(repo.save).toHaveBeenCalledWith(section);
+    expect(repo.update).toHaveBeenCalledWith({ id: 'section-1' }, { credits: 3.5 });
+  });
+
+  it('rejects a credit update for a missing section', async () => {
+    const repo = {
+      findOne: jest.fn(async () => null),
+      update: jest.fn(async () => ({ affected: 0 })),
+    } as unknown as Repository<CourseSection>;
+    const service = new CourseSectionService(repo);
+
+    await expect(service.updateCredits('missing', { credits: 3.5 }))
+      .rejects.toBeInstanceOf(NotFoundAppException);
   });
 });

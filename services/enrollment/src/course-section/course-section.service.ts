@@ -1,9 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { NotFoundAppException } from '@sis/shared-errors';
-import { CreateCourseSectionDto, UpdateCourseSectionCreditsDto } from '@sis/shared-dtos';
-import { CourseSection } from './course-section.entity';
+import { Injectable } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import { Repository } from "typeorm";
+import { NotFoundAppException } from "@sis/shared-errors";
+import {
+  CreateCourseSectionDto,
+  UpdateCourseSectionCreditsDto,
+} from "@sis/shared-dtos";
+import { CourseSection } from "./course-section.entity";
 
 @Injectable()
 export class CourseSectionService {
@@ -29,9 +32,8 @@ export class CourseSectionService {
     id: string,
     dto: UpdateCourseSectionCreditsDto,
   ): Promise<CourseSection> {
-    const section = await this.findById(id);
-    section.credits = dto.credits;
-    return this.repo.save(section);
+    await this.repo.update({ id }, { credits: dto.credits });
+    return this.findById(id);
   }
 
   async findById(id: string): Promise<CourseSection> {
