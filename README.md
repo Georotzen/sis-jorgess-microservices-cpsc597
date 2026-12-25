@@ -23,3 +23,21 @@ Monorepo for the Student Information System capstone project.
 pnpm install
 pnpm dev
 \`\`\`
+
+## Kubernetes service accounts
+
+The workloads in `infra/k8s` use service accounts defined in
+`infra/istio/base`. Ensure the `sis` namespace and these accounts exist
+before applying a workload's Deployment. The namespace manifest enables
+Istio sidecar injection when Istio is installed.
+
+```bash
+kubectl apply -f infra/istio/base/namespace-sis.yml
+kubectl apply -f infra/istio/base/serviceaccount-audit.yml -f infra/istio/base/serviceaccount-client.yml -f infra/istio/base/serviceaccount-enrollment.yml -f infra/istio/base/serviceaccount-gateway.yml -f infra/istio/base/serviceaccount-grades.yml -f infra/istio/base/serviceaccount-identity.yml -f infra/istio/base/serviceaccount-nginx.yml -f infra/istio/base/serviceaccount-student-profile.yml
+kubectl apply -f infra/k8s/enrollment
+```
+
+Repeat the last command for each workload to deploy. Workloads also have
+other prerequisites, such as their referenced Secrets and container images.
+These service accounts do not grant Kubernetes API permissions; any
+additional RBAC must be configured separately.
