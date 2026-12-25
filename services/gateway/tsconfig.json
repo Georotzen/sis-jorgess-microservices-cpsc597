@@ -12,7 +12,6 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "moduleResolution": "Node16",
-    "esModuleInterop": true,
     "resolveJsonModule": true,
 
     "skipLibCheck": true,

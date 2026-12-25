@@ -10,12 +10,9 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "strict": true,
-    "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
   "include": ["next-env.d.ts", "src/**/*.ts", "**/*.tsx"],
   "exclude": ["node_modules"]
 }
-
-
