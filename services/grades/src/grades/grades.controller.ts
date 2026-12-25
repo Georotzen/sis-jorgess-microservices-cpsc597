@@ -20,6 +20,8 @@ interface GradeView {
   comment?: string;
 }
 
+type GradeRecordResponse = Omit<GradeRecord, 'revision'>;
+
 /**
  * Every route here requires a valid, locally-verified token — applied
  * once at the controller level, same reasoning as every other service.
@@ -33,11 +35,12 @@ export class GradesController {
   @Post()
   @UseGuards(RolesGuard)
   @Roles(Role.FACULTY, Role.ADMINISTRATOR)
-  enterGrade(
+  async enterGrade(
     @Body() dto: EnterGradeDto,
     @Req() req: { user: AuthenticatedUser; headers: Record<string, string | undefined> },
-  ): Promise<GradeRecord> {
-    return this.grades.enterGrade(dto, req.user, req.headers.authorization);
+  ): Promise<GradeRecordResponse> {
+    const record = await this.grades.enterGrade(dto, req.user, req.headers.authorization);
+    return this.toRecordResponse(record);
   }
 
   /** The caller's own current grades across every section — never includes comments. */
@@ -101,11 +104,25 @@ export class GradesController {
   @Get(':studentId/:courseSectionId/history')
   @UseGuards(RolesGuard)
   @Roles(...STAFF_ROLES)
-  getHistory(
+  async getHistory(
     @Param('studentId') studentId: string,
     @Param('courseSectionId') courseSectionId: string,
-  ): Promise<GradeRecord[]> {
-    return this.grades.getHistory(studentId, courseSectionId);
+  ): Promise<GradeRecordResponse[]> {
+    const records = await this.grades.getHistory(studentId, courseSectionId);
+    return records.map((record) => this.toRecordResponse(record));
+  }
+
+  private toRecordResponse(record: GradeRecord): GradeRecordResponse {
+    return {
+      id: record.id,
+      studentId: record.studentId,
+      courseSectionId: record.courseSectionId,
+      changedByUserId: record.changedByUserId,
+      previousGrade: record.previousGrade,
+      newGrade: record.newGrade,
+      comment: record.comment,
+      changedAt: record.changedAt,
+    };
   }
 
   private toView(record: GradeRecord, includeComment: boolean): GradeView {

@@ -64,7 +64,7 @@ export class GradesService {
           studentId: dto.studentId,
           courseSectionId: dto.courseSectionId,
         },
-        order: { changedAt: 'DESC', id: 'DESC' },
+        order: { revision: 'DESC' },
       });
 
       const record = manager.create(GradeRecord, {
@@ -98,7 +98,7 @@ export class GradesService {
   ): Promise<GradeRecord | null> {
     return this.repo.findOne({
       where: { studentId, courseSectionId },
-      order: { changedAt: 'DESC' },
+      order: { revision: 'DESC' },
     });
   }
 
@@ -115,7 +115,7 @@ export class GradesService {
   async getCurrentGradesForStudent(studentId: string): Promise<GradeRecord[]> {
     const all = await this.repo.find({
       where: { studentId },
-      order: { changedAt: 'DESC' },
+      order: { revision: 'DESC' },
     });
     const latestPerSection = new Map<string, GradeRecord>();
     for (const record of all) {
@@ -149,7 +149,7 @@ export class GradesService {
   getHistory(studentId: string, courseSectionId: string): Promise<GradeRecord[]> {
     return this.repo.find({
       where: { studentId, courseSectionId },
-      order: { changedAt: 'ASC' },
+      order: { revision: 'ASC' },
     });
   }
 }

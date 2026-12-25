@@ -73,7 +73,7 @@ describe('GradesService write serialization', () => {
     );
     expect(manager.findOne).toHaveBeenCalledWith(GradeRecord, {
       where: { studentId: 'student-1', courseSectionId: 'section-1' },
-      order: { changedAt: 'DESC', id: 'DESC' },
+      order: { revision: 'DESC' },
     });
     expect(manager.create).toHaveBeenCalledWith(
       GradeRecord,

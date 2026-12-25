@@ -1,4 +1,4 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, Generated, Index, PrimaryGeneratedColumn } from 'typeorm';
 import { ALLOWED_LETTER_GRADES } from '@sis/shared-dtos';
 
 /**
@@ -13,9 +13,14 @@ import { ALLOWED_LETTER_GRADES } from '@sis/shared-dtos';
  */
 @Entity({ name: 'grade_records' })
 @Index(['studentId', 'courseSectionId'])
+@Index('UQ_grade_records_revision', ['revision'], { unique: true })
 export class GradeRecord {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
+
+  @Column({ type: 'bigint', select: false })
+  @Generated('increment')
+  revision!: string;
 
   /** Keycloak sub of the graded student — FK to Identity, not a local join. */
   @Column({ name: 'student_id' })
@@ -42,12 +47,6 @@ export class GradeRecord {
   @Column({ type: 'text', nullable: true })
   comment?: string | null;
 
-  /**
-   * Postgres timestamp precision is microseconds, so two sequential
-   * HTTP requests landing in the same instant is negligible for this
-   * scale — ordering "current" by this column alone is fine without a
-   * separate monotonic sequence column.
-   */
-  @CreateDateColumn({ name: 'changed_at' })
+  @CreateDateColumn({ name: 'changed_at', default: () => 'clock_timestamp()' })
   changedAt!: Date;
 }
