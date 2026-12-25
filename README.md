@@ -41,3 +41,12 @@ Repeat the last command for each workload to deploy. Workloads also have
 other prerequisites, such as their referenced Secrets and container images.
 These service accounts do not grant Kubernetes API permissions; any
 additional RBAC must be configured separately.
+
+## Istio service traffic
+
+The authorization policies allow Nginx to reach the gateway, the gateway to
+reach Identity, Student Profile, Enrollment, and Grades, and Grades to reach
+Enrollment. Existing Identity permissions remain in place. These identities
+require injected sidecars and mesh mTLS; service account names alone do not
+authenticate traffic. Run `bash validate-mesh.sh` to check the manifests. This
+does not replace testing traffic against the deployed mesh.

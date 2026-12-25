@@ -14,5 +14,6 @@ spec:
         principals:
         - "cluster.local/ns/sis/sa/identity-sa"
         - "cluster.local/ns/sis/sa/gateway-sa"
+        - "cluster.local/ns/sis/sa/nginx-sa"
 
 

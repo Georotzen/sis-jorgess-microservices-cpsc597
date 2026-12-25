@@ -5,6 +5,7 @@ set -e
 ROOT_DIR="$(pwd)"
 K8S_DIR="$ROOT_DIR/infra/k8s"
 ISTIO_DIR="$ROOT_DIR/infra/istio/overlays"
+validation_failed=0
 
 SERVICES=(
   gateway
@@ -25,6 +26,7 @@ echo ""
 check_file() {
   if [[ ! -f "$1" ]]; then
     echo "❌ Missing file: $1"
+    validation_failed=1
     return 1
   fi
   return 0
@@ -46,6 +48,7 @@ validate_k8s() {
   # Deployment name
   if ! grep -q "name: $svc" "$deploy"; then
     echo "❌ Deployment name mismatch in $deploy"
+    validation_failed=1
   else
     echo "✔ Deployment name OK"
   fi
@@ -53,6 +56,7 @@ validate_k8s() {
   # Deployment label
   if ! grep -q "app: $svc" "$deploy"; then
     echo "❌ Deployment label mismatch (app: $svc) in $deploy"
+    validation_failed=1
   else
     echo "✔ Deployment label OK"
   fi
@@ -60,6 +64,7 @@ validate_k8s() {
   # Service selector
   if ! grep -q "app: $svc" "$service"; then
     echo "❌ Service selector mismatch (app: $svc) in $service"
+    validation_failed=1
   else
     echo "✔ Service selector OK"
   fi
@@ -67,6 +72,7 @@ validate_k8s() {
   # Service name
   if ! grep -q "name: $svc" "$service"; then
     echo "❌ Service name mismatch in $service"
+    validation_failed=1
   else
     echo "✔ Service name OK"
   fi
@@ -94,6 +100,7 @@ validate_istio() {
   # VirtualService host
   if ! grep -q "hosts:" "$vs" || ! grep -q "$svc" "$vs"; then
     echo "❌ VirtualService host mismatch in $vs"
+    validation_failed=1
   else
     echo "✔ VirtualService host OK"
   fi
@@ -101,6 +108,7 @@ validate_istio() {
   # DestinationRule host
   if ! grep -q "host: $svc" "$dr"; then
     echo "❌ DestinationRule host mismatch in $dr"
+    validation_failed=1
   else
     echo "✔ DestinationRule host OK"
   fi
@@ -108,24 +116,28 @@ validate_istio() {
   # AuthorizationPolicy selector
   if ! grep -q "app: $svc" "$ap"; then
     echo "❌ AuthorizationPolicy selector mismatch in $ap"
+    validation_failed=1
   else
     echo "✔ AuthorizationPolicy selector OK"
   fi
 
-  # AuthorizationPolicy principal (identity-sa or gateway-sa)
-  if [[ "$svc" == "identity" ]]; then
-    if ! grep -q "gateway-sa" "$ap"; then
-      echo "❌ Identity AuthorizationPolicy must allow gateway-sa"
+  # Required caller identities for documented service paths.
+  local principals=()
+  case "$svc" in
+    gateway) principals=(nginx-sa) ;;
+    identity|student-profile|grades) principals=(gateway-sa) ;;
+    enrollment) principals=(gateway-sa grades-sa) ;;
+    audit) principals=(identity-sa) ;;
+  esac
+  local principal
+  for principal in "${principals[@]}"; do
+    if ! grep -Fq "\"cluster.local/ns/sis/sa/$principal\"" "$ap"; then
+      echo "❌ $svc AuthorizationPolicy must allow $principal"
+      validation_failed=1
     else
-      echo "✔ Identity AuthorizationPolicy principal OK"
+      echo "✔ $svc AuthorizationPolicy allows $principal"
     fi
-  else
-    if ! grep -q "identity-sa" "$ap"; then
-      echo "❌ $svc AuthorizationPolicy must allow identity-sa"
-    else
-      echo "✔ $svc AuthorizationPolicy principal OK"
-    fi
-  fi
+  done
 
   echo ""
 }
@@ -138,5 +150,9 @@ for svc in "${SERVICES[@]}"; do
   validate_istio "$svc"
 done
 
-echo "🎉 Validation complete!"
-echo "If all checks are green, your mesh identity model is fully aligned."
+if (( validation_failed )); then
+  echo "❌ Validation failed."
+  exit 1
+fi
+
+echo "🎉 Manifest checks passed. Validate traffic in the deployed mesh separately."

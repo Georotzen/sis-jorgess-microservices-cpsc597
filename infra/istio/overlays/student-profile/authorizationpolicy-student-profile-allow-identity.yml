@@ -11,4 +11,6 @@ spec:
   rules:
   - from:
     - source:
-        principals: ["cluster.local/ns/sis/sa/identity-sa"]
+        principals:
+        - "cluster.local/ns/sis/sa/identity-sa"
+        - "cluster.local/ns/sis/sa/gateway-sa"
