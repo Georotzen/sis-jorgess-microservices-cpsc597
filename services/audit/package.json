@@ -49,6 +49,7 @@
     "testMatch": [
       "<rootDir>/test/**/*.spec.ts"
     ],
+    "maxWorkers": 1,
     "forceExit": true
   }
 }

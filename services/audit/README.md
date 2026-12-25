@@ -26,6 +26,12 @@ This service owns its own dedicated PostgreSQL database (`audit`, via
 |-------------------|--------------------------------------|---------------------|
 | `audit_records`   | This service only (via the consumer) | This service's own read API only |
 
+## Tests
+
+The integration suites reset their configured database schema and must use
+disposable PostgreSQL and RabbitMQ instances. Jest runs these suites serially
+because they share the test database.
+
 ## Endpoints
 
 All routes require a valid JWT and the `administrator` realm role.

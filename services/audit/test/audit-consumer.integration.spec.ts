@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { randomUUID } from 'crypto';
 import { describe, it, expect, beforeAll, afterAll, afterEach } from '@jest/globals';
 import { DataSource } from 'typeorm';
 import { Test } from '@nestjs/testing';
@@ -26,7 +27,11 @@ describe('AuditConsumerService (integration)', () => {
   let publisherConnection: amqplib.ChannelModel;
   let publisherChannel: amqplib.Channel;
 
-  const EXCHANGE = process.env.RABBITMQ_AUDIT_EXCHANGE ?? 'sis.audit';
+  const originalExchange = process.env.RABBITMQ_AUDIT_EXCHANGE;
+  const originalQueue = process.env.RABBITMQ_AUDIT_QUEUE;
+  const suffix = randomUUID();
+  const EXCHANGE = `${originalExchange ?? 'sis.audit'}.test.${suffix}`;
+  const QUEUE = `${originalQueue ?? 'audit.events'}.test.${suffix}`;
   const RABBITMQ_URL = process.env.RABBITMQ_URL ?? 'amqp://localhost:5672';
 
   const publish = (event: AuditEventDto, routingKey: string) =>
@@ -45,6 +50,8 @@ describe('AuditConsumerService (integration)', () => {
   };
 
   beforeAll(async () => {
+    process.env.RABBITMQ_AUDIT_EXCHANGE = EXCHANGE;
+    process.env.RABBITMQ_AUDIT_QUEUE = QUEUE;
     const moduleRef = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot({
@@ -88,11 +95,18 @@ describe('AuditConsumerService (integration)', () => {
   });
 
   afterAll(async () => {
-    await gradesPublisher.onModuleDestroy();
-    await consumer.onModuleDestroy();
-    await publisherChannel.close();
-    await publisherConnection.close();
-    await dataSource.destroy();
+    try {
+      await gradesPublisher.onModuleDestroy();
+      await consumer.onModuleDestroy();
+      await publisherChannel.close();
+      await publisherConnection.close();
+      await dataSource.destroy();
+    } finally {
+      if (originalExchange === undefined) delete process.env.RABBITMQ_AUDIT_EXCHANGE;
+      else process.env.RABBITMQ_AUDIT_EXCHANGE = originalExchange;
+      if (originalQueue === undefined) delete process.env.RABBITMQ_AUDIT_QUEUE;
+      else process.env.RABBITMQ_AUDIT_QUEUE = originalQueue;
+    }
   }, 20000);
 
   it('persists an event published to the real exchange', async () => {
@@ -201,7 +215,7 @@ describe('AuditConsumerService (integration)', () => {
   }, 10000);
 
   it('dead-letters a malformed (unparsable) message instead of retrying forever', async () => {
-    const dlq = `${process.env.RABBITMQ_AUDIT_QUEUE ?? 'audit.events'}.dead-letter`;
+    const dlq = `${QUEUE}.dead-letter`;
 
     publisherChannel.publish(EXCHANGE, 'malformed.event', Buffer.from('not valid json'), {
       persistent: true,
