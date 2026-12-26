@@ -1,9 +1,11 @@
 # Local Kubernetes development
 
-This setup targets only the loopback `docker-desktop` Kubernetes context. It
-creates a separate `sis-dev` namespace with Istio sidecars, the application
-workloads, Keycloak, RabbitMQ, and a separate PostgreSQL database per service.
-It uses new Kubernetes persistent volumes, not Docker Compose volumes.
+By default, this setup targets the loopback `docker-desktop` Kubernetes
+context. Set `SIS_DEV_KUBE_CONTEXT` to test an isolated local cluster without
+changing that default. It creates a separate `sis-dev` namespace with Istio
+sidecars, the application workloads, Keycloak, RabbitMQ, and a separate
+PostgreSQL database per service. It uses new Kubernetes persistent volumes,
+not Docker Compose volumes.
 
 ## Prerequisites
 
@@ -19,6 +21,21 @@ From the repository root:
 node infra\k8s\dev\setup.mjs
 kubectl --context docker-desktop -n sis-dev port-forward svc/nginx 8888:80
 ```
+
+For a fresh local-cluster test, create a separate cluster first, install Istio,
+then run setup against the new context:
+
+```powershell
+kind create cluster --name sis-fresh --image kindest/node:v1.34.3 --wait 5m
+$env:SIS_DEV_KUBE_CONTEXT = "kind-sis-fresh"
+istioctl install --context $env:SIS_DEV_KUBE_CONTEXT --set profile=minimal -y
+node infra\k8s\dev\setup.mjs
+kubectl --context $env:SIS_DEV_KUBE_CONTEXT -n sis-dev port-forward svc/nginx 8888:80
+```
+
+The setup script checks that the selected Kubernetes API server is loopback
+and that Istio is installed before creating resources. It never deletes or
+resets a cluster.
 
 Open `http://localhost:8888`. The Nginx HTTPS endpoint uses a self-signed
 30-day development certificate. Replacing an expired certificate requires

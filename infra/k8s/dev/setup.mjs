@@ -7,7 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const namespace = 'sis-dev';
-const context = 'docker-desktop';
+export function getContext(override = process.env.SIS_DEV_KUBE_CONTEXT) {
+  return override || 'docker-desktop';
+}
+const context = getContext();
 const ownerLabel = 'sis-local.dev/setup';
 const owner = 'sis-local-development';
 const tag = '1d12c4ca2df7abdc2146c669296222d41cd52fc6';

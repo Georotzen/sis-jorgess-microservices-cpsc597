@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bootstrapSecret, checkNamespace, customizeTemplate, ensurePersistentVolumeClaim, ensureSecret } from './setup.mjs';
+import {
+  bootstrapSecret,
+  checkNamespace,
+  customizeTemplate,
+  ensurePersistentVolumeClaim,
+  ensureSecret,
+  getContext,
+} from './setup.mjs';
+
+test('uses docker-desktop by default and supports a separate local context', () => {
+  assert.equal(getContext(''), 'docker-desktop');
+  assert.equal(getContext('kind-sis-fresh'), 'kind-sis-fresh');
+});
 
 function fakeApi(initial = {}) {
   const resources = new Map(Object.entries(initial));
