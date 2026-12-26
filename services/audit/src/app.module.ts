@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { HealthController } from './health/health.controller';
 import { AuditRecord } from './audit/audit-record.entity';
 import { AuditModule } from './audit/audit.module';
+import { InitialAuditSchema1700000000000 } from './migrations/InitialAuditSchema1700000000000';
 
 @Module({
   imports: [
@@ -19,9 +20,8 @@ import { AuditModule } from './audit/audit.module';
       password: process.env.DATABASE_PASSWORD,
       database: process.env.DATABASE_NAME,
       entities: [AuditRecord],
-      // synchronize is convenient for the capstone but should be
-      // replaced with migrations before anything resembling production
-      // use — same caveat as every other service.
+      migrations: [InitialAuditSchema1700000000000],
+      migrationsRun: true,
       synchronize: process.env.NODE_ENV !== 'production',
     }),
     AuditModule,

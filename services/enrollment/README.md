@@ -15,7 +15,9 @@ never point it at a database containing data you need.
 
 A student may have historical dropped or completed records for a section, but
 only one pending, enrolled, or waitlisted record. New development databases
-receive the partial unique index through TypeORM synchronization.
+receive the schema from versioned TypeORM migrations before synchronization.
+Production startup also runs pending migrations before the service becomes
+available; production schema synchronization remains disabled.
 
 Before restarting the service against any existing database, back it up and
 check for duplicate active records. Development synchronization attempts to
@@ -30,8 +32,7 @@ GROUP BY student_id, course_section_id
 HAVING COUNT(*) > 1;
 ```
 
-Resolve any duplicates and reconcile section counts before applying
-`migrations/20261224-active-enrollment-unique.sql` with `psql` against the
-enrollment database. Do not remove historical records automatically. Production
-disables TypeORM synchronization, so deploying the service alone does not apply
-the index. The index creation fails if duplicate active records remain.
+Resolve any duplicates and reconcile section counts before deploying the
+migration. Do not remove historical records automatically. The migration fails
+if duplicate active records remain, so the service will not start against an
+inconsistent database. See [database migration operations](../../docs/database-migrations.md).

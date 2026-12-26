@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { HealthController } from './health/health.controller';
 import { StudentProfile } from './student-profile/student-profile.entity';
 import { StudentProfileModule } from './student-profile/student-profile.module';
+import { InitialStudentProfileSchema1700000000000 } from './migrations/InitialStudentProfileSchema1700000000000';
 
 @Module({
   imports: [
@@ -25,9 +26,8 @@ import { StudentProfileModule } from './student-profile/student-profile.module';
       password: process.env.DATABASE_PASSWORD,
       database: process.env.DATABASE_NAME,
       entities: [StudentProfile],
-      // synchronize is convenient for the capstone but should be
-      // replaced with migrations before anything resembling production
-      // use — same caveat as Identity's app.module.ts.
+      migrations: [InitialStudentProfileSchema1700000000000],
+      migrationsRun: true,
       synchronize: process.env.NODE_ENV !== 'production',
     }),
     StudentProfileModule,

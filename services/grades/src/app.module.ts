@@ -5,6 +5,8 @@ import { HealthController } from './health/health.controller';
 import { GradeRecord } from './grades/grade-record.entity';
 import { GradesModule } from './grades/grades.module';
 import { initializeGradesDataSource } from './grades-data-source';
+import { AddGradeRevision1798070400000 } from './migrations/AddGradeRevision1798070400000';
+import { InitialGradesSchema1700000000000 } from './migrations/InitialGradesSchema1700000000000';
 
 @Module({
   imports: [
@@ -23,9 +25,8 @@ import { initializeGradesDataSource } from './grades-data-source';
         password: process.env.DATABASE_PASSWORD,
         database: process.env.DATABASE_NAME,
         entities: [GradeRecord],
-        // synchronize is convenient for the capstone but should be
-        // replaced with migrations before anything resembling production
-        // use — same caveat as every other service.
+        migrations: [InitialGradesSchema1700000000000, AddGradeRevision1798070400000],
+        migrationsRun: true,
         synchronize: process.env.NODE_ENV !== 'production',
       }),
       dataSourceFactory: initializeGradesDataSource,

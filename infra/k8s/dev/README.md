@@ -1,11 +1,12 @@
 # Local Kubernetes development
 
 By default, this setup targets the loopback `docker-desktop` Kubernetes
-context. Set `SIS_DEV_KUBE_CONTEXT` to test an isolated local cluster without
-changing that default. It creates a separate `sis-dev` namespace with Istio
-sidecars, the application workloads, Keycloak, RabbitMQ, and a separate
-PostgreSQL database per service. It uses new Kubernetes persistent volumes,
-not Docker Compose volumes.
+context and creates the `sis-dev` namespace. Set `SIS_DEV_KUBE_CONTEXT` to
+target a separate local cluster, or set `SIS_DEV_NAMESPACE` to create an
+additional isolated namespace with fresh Kubernetes persistent volumes and a
+separate PostgreSQL database per service. It creates Istio sidecars, the
+application workloads, Keycloak, and RabbitMQ; it does not reuse Docker Compose
+volumes.
 
 ## Prerequisites
 
@@ -36,6 +37,10 @@ kubectl --context $env:SIS_DEV_KUBE_CONTEXT -n sis-dev port-forward svc/nginx 88
 The setup script checks that the selected Kubernetes API server is loopback
 and that Istio is installed before creating resources. It never deletes or
 resets a cluster.
+
+`SIS_DEV_NODE_ENV` defaults to `development`. Set it to `production` when
+smoke-testing production startup behavior such as automatic database
+migrations; schema synchronization will then remain disabled.
 
 Open `http://localhost:8888`. The Nginx HTTPS endpoint uses a self-signed
 30-day development certificate. Replacing an expired certificate requires

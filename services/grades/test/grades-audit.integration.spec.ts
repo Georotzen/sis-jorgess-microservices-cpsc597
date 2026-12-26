@@ -259,7 +259,7 @@ describe('GradesService audit publishing (integration)', () => {
         )
       `);
       await expect(assertGradeRevisionSchema(preflightDataSource))
-        .rejects.toThrow('20261224-grade-revision.sql');
+        .rejects.toThrow('missing the revision column');
       if (!empty) {
         await runner.query(`
           INSERT INTO "grade_records" ("id", "changed_at") VALUES

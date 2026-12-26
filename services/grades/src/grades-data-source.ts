@@ -7,7 +7,7 @@ export async function assertGradeRevisionSchema(dataSource: DataSource): Promise
     const table = await runner.getTable('grade_records');
     if (table && !table.findColumnByName('revision')) {
       throw new Error(
-        'The grades database requires migrations/20261224-grade-revision.sql before startup.',
+        'The grades database is missing the revision column; ensure migrations complete before startup.',
       );
     }
   } finally {

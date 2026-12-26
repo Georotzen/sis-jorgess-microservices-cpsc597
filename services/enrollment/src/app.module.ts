@@ -6,6 +6,8 @@ import { CourseSection } from './course-section/course-section.entity';
 import { CourseSectionModule } from './course-section/course-section.module';
 import { Enrollment } from './enrollment/enrollment.entity';
 import { EnrollmentModule } from './enrollment/enrollment.module';
+import { AddActiveEnrollmentUniqueIndex1798070400000 } from './migrations/AddActiveEnrollmentUniqueIndex1798070400000';
+import { InitialEnrollmentSchema1700000000000 } from './migrations/InitialEnrollmentSchema1700000000000';
 
 @Module({
   imports: [
@@ -22,9 +24,11 @@ import { EnrollmentModule } from './enrollment/enrollment.module';
       password: process.env.DATABASE_PASSWORD,
       database: process.env.DATABASE_NAME,
       entities: [CourseSection, Enrollment],
-      // synchronize is convenient for the capstone but should be
-      // replaced with migrations before anything resembling production
-      // use — same caveat as every other service.
+      migrations: [
+        InitialEnrollmentSchema1700000000000,
+        AddActiveEnrollmentUniqueIndex1798070400000,
+      ],
+      migrationsRun: true,
       synchronize: process.env.NODE_ENV !== 'production',
     }),
     CourseSectionModule,

@@ -7,11 +7,22 @@ import {
   ensurePersistentVolumeClaim,
   ensureSecret,
   getContext,
+  getNamespace,
+  getNodeEnvironment,
 } from './setup.mjs';
 
 test('uses docker-desktop by default and supports a separate local context', () => {
   assert.equal(getContext(''), 'docker-desktop');
   assert.equal(getContext('kind-sis-fresh'), 'kind-sis-fresh');
+});
+
+test('supports a valid isolated namespace and production-mode smoke test', () => {
+  assert.equal(getNamespace(''), 'sis-dev');
+  assert.equal(getNamespace('sis-migration-test'), 'sis-migration-test');
+  assert.throws(() => getNamespace('Sis_Invalid'), /valid Kubernetes namespace/);
+  assert.equal(getNodeEnvironment(''), 'development');
+  assert.equal(getNodeEnvironment('production'), 'production');
+  assert.throws(() => getNodeEnvironment('test'), /must be development or production/);
 });
 
 function fakeApi(initial = {}) {
@@ -91,7 +102,7 @@ test('retargets Istio principals without changing their service accounts', () =>
   ]);
 });
 
-test('enables development schema initialization only for application workloads', () => {
+test('sets schema mode only for application workloads', () => {
   const resource = {
     kind: 'Deployment', metadata: { name: 'grades', namespace: 'sis' },
     spec: { template: { metadata: {}, spec: { containers: [{
@@ -105,4 +116,6 @@ test('enables development schema initialization only for application workloads',
   ]);
   assert.deepEqual(container.envFrom, [{ secretRef: { name: 'grades-env' } }]);
   assert.deepEqual(container.readinessProbe.httpGet, { path: '/health', port: 3003 });
+  const productionContainer = customizeTemplate(resource, 'production').spec.template.spec.containers[0];
+  assert.equal(productionContainer.env.at(-1).value, 'production');
 });

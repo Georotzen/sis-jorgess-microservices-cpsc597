@@ -6,7 +6,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const namespace = 'sis-dev';
+export function getNamespace(override = process.env.SIS_DEV_NAMESPACE) {
+  const namespace = override || 'sis-dev';
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(namespace)) {
+    throw new Error('SIS_DEV_NAMESPACE must be a valid Kubernetes namespace name.');
+  }
+  return namespace;
+}
+export function getNodeEnvironment(override = process.env.SIS_DEV_NODE_ENV) {
+  const environment = override || 'development';
+  if (!['development', 'production'].includes(environment)) {
+    throw new Error('SIS_DEV_NODE_ENV must be development or production.');
+  }
+  return environment;
+}
+const namespace = getNamespace();
+const nodeEnvironment = getNodeEnvironment();
+
 export function getContext(override = process.env.SIS_DEV_KUBE_CONTEXT) {
   return override || 'docker-desktop';
 }
@@ -256,7 +272,7 @@ function ensureTls(api) {
   }
 }
 
-export function customizeTemplate(resource) {
+export function customizeTemplate(resource, environment = nodeEnvironment) {
   resource.metadata.namespace = namespace;
   if (resource.kind === 'AuthorizationPolicy') {
     for (const rule of resource.spec.rules ?? []) {
@@ -289,7 +305,7 @@ export function customizeTemplate(resource) {
     }
     if (applications.includes(name)) {
       container.env = (container.env ?? []).filter((entry) => entry.name !== 'NODE_ENV');
-      container.env.push({ name: 'NODE_ENV', value: 'development' });
+      container.env.push({ name: 'NODE_ENV', value: environment });
       container.envFrom = envFrom(`${name}-env`);
     }
   }
