@@ -1,6 +1,6 @@
 'use client';
 
-import { useAuthStore } from '@/store/auth';
+import { decodeAuthToken, getApplicationRoles, useAuthStore } from '@/store/auth';
 
 export class ApiError extends Error {
   constructor(
@@ -31,14 +31,124 @@ async function throwApiError(response: Response): Promise<never> {
  * Falls back to localStorage if store is not yet hydrated.
  */
 export function getToken(): string | null {
-  let token = useAuthStore.getState().token;
-  
-  // If token is null in store, try localStorage directly
-  if (!token && typeof window !== 'undefined') {
-    token = localStorage.getItem('auth_token');
+  return typeof window !== 'undefined'
+    ? localStorage.getItem('auth_token')
+    : useAuthStore.getState().token;
+}
+
+interface BrowserSession {
+  accessToken: string;
+  expiresIn: number;
+  tokenType: string;
+}
+
+async function withSessionLock<T>(callback: () => Promise<T>): Promise<T> {
+  if (typeof navigator === 'undefined' || !navigator.locks) {
+    throw new Error('This browser does not support safe session management.');
   }
-  
-  return token;
+  return navigator.locks.request('sis-browser-session', callback);
+}
+
+async function sessionRequest(path: string, body?: unknown, token?: string): Promise<BrowserSession | undefined> {
+  const headers: Record<string, string> = { 'X-SIS-Session': '1' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${API_BASE}/identity/session/${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!response.ok) await throwApiError(response);
+  if (response.status === 204) return undefined;
+  const result: BrowserSession = await response.json();
+  if (typeof result.accessToken !== 'string') {
+    throw new Error('The identity service returned an invalid session response.');
+  }
+  return result;
+}
+
+function isExpiring(token: string): boolean {
+  try {
+    const exp = decodeAuthToken(token).exp;
+    return typeof exp !== 'number' || exp * 1000 <= Date.now() + 30_000;
+  } catch {
+    return true;
+  }
+}
+
+async function refreshLocked(): Promise<string> {
+  const result = await sessionRequest('refresh');
+  if (!result) throw new Error('The identity service returned an empty refresh response.');
+  const claims = decodeAuthToken(result.accessToken);
+  const store = useAuthStore.getState();
+  const savedUser = localStorage.getItem('auth_user');
+  const user = savedUser ? JSON.parse(savedUser) as typeof store.user : null;
+  if (user && user.id !== claims.sub) {
+    throw new Error('The browser session belongs to a different user. Sign in again.');
+  }
+  store.setToken(result.accessToken);
+  if (user) {
+    store.setUser({
+      ...user,
+      email: claims.email || user.email,
+      name: claims.name || user.name,
+      roles: getApplicationRoles(claims),
+    });
+  }
+  return result.accessToken;
+}
+
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function getFreshToken(): Promise<string | null> {
+  const token = getToken();
+  if (!token || !isExpiring(token)) return token;
+  if (!refreshInFlight) {
+    refreshInFlight = withSessionLock(async () => {
+      const current = getToken();
+      if (!current) return null;
+      if (!isExpiring(current)) return current;
+      try {
+        return await refreshLocked();
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          useAuthStore.getState().logout();
+        }
+        throw error;
+      }
+    }).finally(() => { refreshInFlight = null; });
+  }
+  return refreshInFlight;
+}
+
+export async function loginBrowserSession(email: string, password: string): Promise<void> {
+  if (typeof window === 'undefined' || !window.isSecureContext) {
+    throw new Error('Sign in requires HTTPS (or a secure localhost context).');
+  }
+  await withSessionLock(async () => {
+    const result = await sessionRequest('login', { email, password });
+    if (!result) throw new Error('The identity service returned an empty login response.');
+    const decoded = decodeAuthToken(result.accessToken);
+    const store = useAuthStore.getState();
+    store.setToken(result.accessToken);
+    store.setUser({
+      id: decoded.sub,
+      email: decoded.email || email,
+      name: decoded.name || email.split('@')[0],
+      roles: getApplicationRoles(decoded),
+    });
+  });
+}
+
+export async function logoutBrowserSession(): Promise<void> {
+  await withSessionLock(async () => {
+    let token = getToken();
+    if (!token) throw new Error('No active browser session was found.');
+    if (isExpiring(token)) token = await refreshLocked();
+    await sessionRequest('logout', undefined, token);
+    useAuthStore.getState().logout();
+  });
 }
 
 /**
@@ -54,7 +164,7 @@ export async function apiCallWithAuth<T>(
   const headers: Record<string, string> = {};
 
   // Add Authorization header if token is available
-  const token = getToken();
+  const token = await getFreshToken();
   
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;

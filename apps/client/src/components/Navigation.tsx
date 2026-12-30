@@ -2,12 +2,29 @@
 
 import { useRouter } from 'next/navigation';
 import { useAuthHydrate, useAuthStore } from '@/store/auth';
+import { logoutBrowserSession } from '@/lib/api';
+import { useState } from 'react';
 
 export default function Navigation() {
   const router = useRouter();
   const isHydrated = useAuthHydrate();
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
+  const clearLocalSession = useAuthStore((state) => state.logout);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    setLogoutError(null);
+    try {
+      await logoutBrowserSession();
+      router.push('/login/');
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'Logout failed');
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <nav style={{
@@ -39,11 +56,17 @@ export default function Navigation() {
           {isHydrated && user ? (
             <>
               <span>{user.email}</span>
+              {logoutError && (
+                <span role="alert">
+                  Server logout failed: {logoutError}. The server session may still be active.{' '}
+                  <button onClick={() => { clearLocalSession(); router.push('/login/'); }}>
+                    Clear local session only
+                  </button>
+                </span>
+              )}
               <button
-                onClick={() => {
-                  logout();
-                  router.push('/login/');
-                }}
+                onClick={handleLogout}
+                disabled={loggingOut}
                 style={{
                   padding: '0.5rem 1rem',
                   background: '#dc3545',
@@ -53,7 +76,7 @@ export default function Navigation() {
                   cursor: 'pointer',
                 }}
               >
-                Logout
+                {loggingOut ? 'Logging out...' : 'Logout'}
               </button>
             </>
           ) : isHydrated ? (

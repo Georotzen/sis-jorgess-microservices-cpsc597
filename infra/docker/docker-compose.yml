@@ -13,6 +13,7 @@ volumes:
   audit-db-data:
   redis-data:
   keycloak-db-data:
+  keycloak-realm-data:
 
 services:
   postgres:
@@ -171,6 +172,7 @@ services:
       - path: ../secrets/keycloak.env
         required: false
     volumes:
+      - keycloak-realm-data:/opt/keycloak/data
       - ../keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json
     depends_on:
       keycloak-db:

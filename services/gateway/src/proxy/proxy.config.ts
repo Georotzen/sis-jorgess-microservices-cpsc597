@@ -53,4 +53,7 @@ export function getServiceTargets(config: ConfigService): ServiceTarget[] {
  * If Identity adds or removes a public route, update this list in the
  * same PR — nothing enforces the two staying in sync automatically.
  */
-export const PUBLIC_PROXY_ROUTES = ['identity/register', 'identity/login', 'identity/refresh'];
+export const PUBLIC_PROXY_ROUTES = [
+  'identity/register', 'identity/login', 'identity/refresh',
+  'identity/session/login', 'identity/session/refresh',
+];

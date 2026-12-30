@@ -5,6 +5,21 @@
 each scoped to the minimum it needs — no client in this platform holds
 broad admin rights.
 
+## Local Compose persistence
+
+Compose mounts a named `keycloak-realm-data` volume at `/opt/keycloak/data`. With
+Keycloak's default `dev-file` database this keeps the local realm and users
+across container recreation; it is not a production database configuration.
+The separate `keycloak-db` service is only used when Keycloak is explicitly
+configured to use PostgreSQL.
+
+An existing container's writable-layer data is **not** automatically moved
+into a new volume. Before applying this volume to an existing installation,
+stop Keycloak cleanly, back up its data, and copy it into the volume; verify
+the copy before recreating the container. Realm exports and database backups
+can contain credentials and personal information: restrict access and never
+commit them. The startup realm import does not update an existing realm.
+
 ## Import
 
 ```bash

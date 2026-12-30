@@ -9,6 +9,7 @@ export type ApplicationRole = (typeof APPLICATION_ROLES)[number];
 
 export interface AuthTokenClaims {
   sub: string;
+  exp?: number;
   email?: string;
   name?: string;
   realm_access?: {
@@ -114,9 +115,15 @@ export function useAuthHydrate() {
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
-    // Hydrate immediately when component mounts
     hydrate();
     setIsClient(true);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === 'auth_user' || event.key === 'auth_token' || event.key === null) {
+        hydrate();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
   }, [hydrate]);
 
   // Return true only when both client-side AND store is hydrated

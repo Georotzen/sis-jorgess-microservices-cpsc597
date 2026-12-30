@@ -1,4 +1,5 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, HttpCode, HttpStatus, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import {
   RegisterUserDto,
   LoginDto,
@@ -11,6 +12,36 @@ import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { Roles } from './decorators/roles.decorator.js';
+
+const SESSION_COOKIE = 'sis_refresh';
+const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'strict' as const,
+  path: '/identity/session',
+};
+
+function requireBrowserSession(req: Request): void {
+  if (req.get('X-SIS-Session') !== '1') {
+    throw new ForbiddenException('Missing browser session header');
+  }
+}
+
+function getSessionToken(req: Request): string {
+  const cookies = (req.headers.cookie ?? '').split(';')
+    .map((cookie) => cookie.trim())
+    .filter((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`));
+  if (cookies.length !== 1) {
+    throw new UnauthorizedException('Browser session is missing or invalid');
+  }
+  try {
+    const token = decodeURIComponent(cookies[0].slice(SESSION_COOKIE.length + 1));
+    if (token) return token;
+  } catch {
+    throw new UnauthorizedException('Browser session is missing or invalid');
+  }
+  throw new UnauthorizedException('Browser session is missing or invalid');
+}
 
 @Controller('identity')
 export class AuthController {
@@ -30,6 +61,38 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Post('session/login')
+  @HttpCode(HttpStatus.OK)
+  async sessionLogin(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    requireBrowserSession(req);
+    const { refreshToken, ...access } = await this.authService.login(dto);
+    res.set('Cache-Control', 'no-store');
+    res.cookie(SESSION_COOKIE, refreshToken, SESSION_COOKIE_OPTIONS);
+    return access;
+  }
+
+  @Post('session/refresh')
+  @HttpCode(HttpStatus.OK)
+  async sessionRefresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    requireBrowserSession(req);
+    const { refreshToken, ...access } = await this.authService.refresh({ refreshToken: getSessionToken(req) });
+    res.set('Cache-Control', 'no-store');
+    res.cookie(SESSION_COOKIE, refreshToken, SESSION_COOKIE_OPTIONS);
+    return access;
+  }
+
+  @Post('session/logout')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async sessionLogout(
+    @Req() req: Request & { user: AuthenticatedUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    requireBrowserSession(req);
+    await this.authService.logout({ refreshToken: getSessionToken(req) }, req.user.userId);
+    res.clearCookie(SESSION_COOKIE, SESSION_COOKIE_OPTIONS);
   }
 
   @Post('refresh')

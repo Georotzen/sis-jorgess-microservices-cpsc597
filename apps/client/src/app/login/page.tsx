@@ -1,8 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { decodeAuthToken, getApplicationRoles, useAuthStore } from '@/store/auth';
-import apiCall from '@/lib/api';
+import { ApiError, loginBrowserSession } from '@/lib/api';
 import { FormEvent, useState } from 'react';
 
 export default function LoginPage() {
@@ -11,8 +10,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const setUser = useAuthStore((state) => state.setUser);
-  const setToken = useAuthStore((state) => state.setToken);
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -20,36 +17,11 @@ export default function LoginPage() {
     setError(null);
 
     try {
-      // Call the Identity service via the Gateway (relative path)
-      // The Gateway proxies this to the Identity microservice
-      const response = (await apiCall('/identity/login', 'POST', { email, password })) as {
-        accessToken: string;
-        refreshToken: string;
-        expiresIn: number;
-        tokenType: string;
-      };
-
-      const decoded = decodeAuthToken(response.accessToken);
-      const roles = getApplicationRoles(decoded);
-
-      // Extract token. For now, store accessToken; refreshToken can be stored separately
-      setToken(response.accessToken);
-      
-      setUser({
-        id: decoded.sub,
-        email: decoded.email || email,
-        name: decoded.name || email.split('@')[0],
-        roles,
-      });
-
-      // Redirect to dashboard using Next.js router
-      setTimeout(() => {
-        router.push('/dashboard/');
-      }, 100);
+      await loginBrowserSession(email, password);
+      router.push('/dashboard/');
     } catch (err) {
       if (err instanceof Error) {
-        const status = (err as any).status;
-        if (status === 401) {
+        if (err instanceof ApiError && err.status === 401) {
           setError('Invalid email or password');
         } else {
           setError(err.message);

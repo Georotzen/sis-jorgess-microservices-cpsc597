@@ -119,6 +119,18 @@ export class ProxyController implements OnModuleInit {
   }
 
   @Public()
+  @All('identity/session/login')
+  identitySessionLogin(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
+    this.dispatch('identity', req, res, next);
+  }
+
+  @Public()
+  @All('identity/session/refresh')
+  identitySessionRefresh(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
+    this.dispatch('identity', req, res, next);
+  }
+
+  @Public()
   @All('identity/refresh')
   identityRefresh(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
     this.dispatch('identity', req, res, next);
