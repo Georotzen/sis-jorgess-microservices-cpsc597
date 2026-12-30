@@ -2,6 +2,11 @@
 
 networks:
   sis-net:
+  proxy-net:
+    ipam:
+      config:
+        - subnet: "${SIS_PROXY_PREFIX:-172.26.74}.0/24"
+          ip_range: "${SIS_PROXY_PREFIX:-172.26.74}.128/25"
 
 volumes:
   rabbitmq-data:
@@ -254,7 +259,7 @@ services:
     pull_policy: always
     expose:
       - "3000"
-    networks: [sis-net]
+    networks: [sis-net, proxy-net]
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000"]
@@ -278,7 +283,9 @@ services:
     ports:
       - "8888:80"
       - "8889:443"
-    networks: [sis-net]
+    networks:
+      proxy-net:
+        ipv4_address: "${SIS_PROXY_PREFIX:-172.26.74}.2"
     restart: unless-stopped
 
   gateway:
@@ -289,10 +296,12 @@ services:
     env_file: 
       - path: ../secrets/gateway.env
         required: false
+    environment:
+      GATEWAY_TRUSTED_PROXY_IPS: "${SIS_PROXY_PREFIX:-172.26.74}.2"
     depends_on:
       keycloak:
         condition: service_healthy
-    networks: [sis-net]
+    networks: [sis-net, proxy-net]
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]

@@ -47,17 +47,25 @@ comparison, not as a claim of comprehensive coverage.
 
 ## Rate limiting
 
-Two zones, keyed by client IP:
-- `api_zone` (10 req/s, burst 20) — applied to every `/identity`,
-  `/student-profile`, `/enrollment`, `/grades`, `/audit` route.
-- `static_zone` (30 req/s, burst 50) — applied to the client app and
-  its static assets.
+The `edge_limit` zone limits requests per observed source IP to 20 requests
+per second with a burst of 40. The Gateway separately applies IP-based
+`@nestjs/throttler` limits.
 
-This is in addition to, not instead of, the Gateway's own
-`@nestjs/throttler` — the two operate at different layers (edge vs.
-application) and catch different failure modes (an L7 flood before it
-reaches any service at all, vs. per-authenticated-user abuse the edge
-can't see).
+Local Compose puts Nginx on a dedicated `proxy-net` and configures the Gateway
+to trust only Nginx's fixed address, not every container on either network.
+Nginx appends its observed peer address to `X-Forwarded-For`; the Gateway
+uses the rightmost untrusted address, ignoring any earlier client-supplied
+values. Set `SIS_PROXY_PREFIX` to another three-octet IPv4 prefix if the
+default `172.26.74.0/24` subnet overlaps an existing network. Nginx uses
+`.2`; dynamic addresses come from the upper half of the subnet so they
+cannot occupy Nginx's address before it starts.
+
+The Gateway trusts no proxies when `GATEWAY_TRUSTED_PROXY_IPS` is unset.
+Other deployments must configure their own trusted proxy IP addresses only
+after verifying their actual topology; this Compose setting does not configure
+Kubernetes or Istio. If Docker Desktop, a load balancer, or another upstream
+proxy hides multiple users behind one source address, those users can still
+share a limit. Do not trust unverified forwarded headers to work around that.
 
 ## Routing
 

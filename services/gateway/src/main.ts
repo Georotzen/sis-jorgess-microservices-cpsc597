@@ -1,13 +1,16 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe, Logger } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { configureTrustedProxies } from './trusted-proxies';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['error', 'warn', 'log'],
   });
 
   const logger = new Logger('Gateway');
+  configureTrustedProxies(app);
 
   // CORS configuration — allow specific origins when credentials are needed
   // In development, allow localhost:3000 (Next.js dev server)
