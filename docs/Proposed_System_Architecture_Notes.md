@@ -1,5 +1,10 @@
 # Proposed System Architecture
 
+This is the proposed target and includes controls that are not necessarily
+implemented. For the repository's current configuration and limitations, see
+the [current architecture](./architecture.md) and
+[STRIDE traceability matrix](./threat-model/stride.md).
+
 The platform follows a domain-driven decomposition into a client application, an API gateway, and a set
 of backend microservices, communicating over authenticated, encrypted channels:
 

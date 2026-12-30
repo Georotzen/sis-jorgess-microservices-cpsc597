@@ -17,6 +17,12 @@ Monorepo for the Student Information System capstone project.
 - `infra/` — Docker, Keycloak, Vault configuration
 - `docs/` — Architecture diagrams and STRIDE threat model
 
+## Architecture and threat model
+
+- [Current architecture and data flow diagrams](docs/architecture.md)
+- [STRIDE threats and mitigation traceability](docs/threat-model/stride.md)
+- [Proposed architecture and project goals](docs/Proposed_System_Architecture_Notes.md)
+
 ## Getting started
 
 \`\`\`bash

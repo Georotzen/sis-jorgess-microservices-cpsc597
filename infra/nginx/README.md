@@ -1,14 +1,13 @@
 # Nginx — Network Edge
 
-The only host-facing HTTP(S) port in the platform. Terminates TLS,
-applies WAF-lite pattern blocking and rate limiting, then reverse-
+The application web entry point. Terminates TLS and applies rate limiting, then reverse-
 proxies to the Gateway (API traffic) and the client app (everything
-else). See the "Security Controls by Layer" section of the
-architecture notes for the requirements this implements.
+else). Compose also publishes ports for infrastructure services; see the
+[current architecture](../../docs/architecture.md) for the actual boundaries.
 
 ## What's here
 
-- `nginx.conf` — the full edge config (TLS, WAF, rate limiting,
+- `nginx.conf` — the full edge config (TLS, rate limiting,
   routing). Replaces the image's default `/etc/nginx/nginx.conf`
   entirely (see the `volumes:` mount in `docker-compose.yml`), not a
   `conf.d/` snippet.
@@ -30,20 +29,11 @@ Vault instance (PKI secrets engine) or an ACME client (e.g.
 cert-manager if this ever moves to Kubernetes) — never checked into
 source control, and never self-signed.
 
-## WAF-lite: what it does and doesn't do
+## WAF
 
-`nginx.conf` blocks requests whose query string, URI, or User-Agent
-matches obvious SQLi/XSS/path-traversal patterns or known scanner
-signatures, returning `403` before the request reaches the Gateway.
-
-This is a coarse first filter, not a replacement for the Application
-layer's own controls (parameterized queries/ORM usage, input
-validation — see each service's `ValidationPipe`). A determined
-attacker can usually evade regex-based blocking; a real deployment
-should replace this with ModSecurity + the OWASP Core Rule Set. The
-pattern lists here exist to document *what class* of request gets
-blocked at the edge, for the STRIDE matrix and DAST baseline
-comparison, not as a claim of comprehensive coverage.
+The checked-in `nginx.conf` does not configure a WAF or request-pattern
+blocking. Deploy and test a separate WAF if required; it does not replace
+application validation, parameterized queries, or output encoding.
 
 ## Rate limiting
 
@@ -71,7 +61,7 @@ share a limit. Do not trust unverified forwarded headers to work around that.
 
 | Path prefix | Proxied to | Auth enforced by |
 |---|---|---|
-| `/health` | Gateway | none (liveness probe) |
+| `/api/health` | Gateway `/health` | none (liveness probe) |
 | `/identity`, `/student-profile`, `/enrollment`, `/grades`, `/audit` | Gateway | Gateway's `IntrospectionGuard`/`RolesGuard` |
 | `/_next/static/*` | Client app | none (public static assets) |
 | everything else | Client app | Client app itself |
@@ -83,14 +73,8 @@ service, per the architecture's defense-in-depth principle.
 Nginx sends the upstream service name as `Host` so Istio can select the
 service's mTLS cluster. The original host is passed in `X-Forwarded-Host`.
 
-## Verified locally
+## Deployment verification
 
-This config was syntax-checked (`nginx -t`) and smoke-tested against a
-local stand-in for the Gateway before being committed:
-- TLS termination and the security headers above
-- WAF-lite blocking (`403`) for a representative SQLi/XSS/traversal
-  payload in the query string, while an equivalent legitimate request
-  passes through
-- Rate limiting actually returns `429` once the configured burst is
-  exceeded
-- `X-Forwarded-*`/`X-Real-IP` headers arrive correctly at the upstream
+Validate the actual deployed configuration and certificates, then test routing,
+rate limits, and forwarded headers for the target proxy topology. Repository
+configuration alone does not establish that these controls are active.
