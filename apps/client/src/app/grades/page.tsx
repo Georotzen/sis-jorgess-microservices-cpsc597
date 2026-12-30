@@ -501,18 +501,18 @@ export default function GradesPage() {
                           : 'Not available'}
                     </dd>
                     <small>
-                      {academicSummary.gpaCredits ?? '—'} GPA credits across {academicSummary.gpaCourseCount} courses
+                      {academicSummary.gpaCredits ?? '—'} GPA credits across {academicSummary.gpaCourseCount} {academicSummary.gpaStatus === 'incomplete' ? 'known courses' : 'courses'}
                     </small>
                   </div>
                   <div>
                     <dt>Earned credits</dt>
                     <dd>{academicSummary.earnedCredits ?? 'Incomplete'}</dd>
-                    <small>{academicSummary.earnedCourseCount} courses with passing grades</small>
+                    <small>{academicSummary.earnedCourseCount} {academicSummary.earnedCreditsIncomplete ? 'known courses' : 'courses'} with passing grades</small>
                   </div>
                   <div>
                     <dt>In-progress credits</dt>
                     <dd>{academicSummary.inProgressCredits ?? 'Incomplete'}</dd>
-                    <small>{academicSummary.inProgressCourseCount} currently enrolled courses</small>
+                    <small>{academicSummary.inProgressCourseCount} {academicSummary.inProgressCreditsIncomplete ? 'known currently enrolled courses' : 'currently enrolled courses'}</small>
                   </div>
                 </dl>
                 {academicSummary.missingGpaCreditCourseCodes.length > 0 && (
@@ -532,7 +532,7 @@ export default function GradesPage() {
                 )}
                 {academicSummary.missingCourseSectionIds.length > 0 && (
                   <p role="status">
-                    Some grades could not be matched to course sections ({academicSummary.missingCourseSectionIds.join(', ')}); ask an administrator to review these records.
+                    Some grades or enrollments could not be matched to course sections ({academicSummary.missingCourseSectionIds.join(', ')}); ask an administrator to review these records.
                   </p>
                 )}
                 <p style={{ color: '#666' }}>

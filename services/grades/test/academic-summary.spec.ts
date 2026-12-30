@@ -114,6 +114,88 @@ describe('calculateStudentAcademicSummary', () => {
     expect(summary.missingInProgressCreditCourseCodes).toEqual(['ENG102']);
   });
 
+  it('marks earned credits incomplete when a passing grade has no matching section', () => {
+    const summary = calculateStudentAcademicSummary(
+      [grade('known', 'B'), grade('missing', 'A')],
+      [
+        enrollment('known-enrollment', 'known', 'completed', '2024-08-20T00:00:00.000Z'),
+        enrollment('missing-enrollment', 'missing', 'completed', '2024-08-20T00:00:00.000Z'),
+      ],
+      [section('known', 'ENG101', 3)],
+    );
+
+    expect(summary.gpaStatus).toBe('incomplete');
+    expect(summary.earnedCredits).toBeNull();
+    expect(summary.earnedCreditsIncomplete).toBe(true);
+    expect(summary.earnedCourseCount).toBe(1);
+    expect(summary.inProgressCredits).toBe(0);
+    expect(summary.inProgressCreditsIncomplete).toBe(false);
+    expect(summary.missingCourseSectionIds).toEqual(['missing']);
+  });
+
+  it('does not report zero earned credits for an unmatched passing grade', () => {
+    const summary = calculateStudentAcademicSummary([grade('missing', 'A')], [], []);
+
+    expect(summary.earnedCredits).toBeNull();
+    expect(summary.earnedCreditsIncomplete).toBe(true);
+    expect(summary.missingCourseSectionIds).toEqual(['missing']);
+  });
+
+  it.each(['F', 'W', 'I'])(
+    'preserves earned credits when a missing section has non-passing grade %s',
+    (letterGrade) => {
+      const summary = calculateStudentAcademicSummary(
+        [grade('known', 'A'), grade('missing', letterGrade)],
+        [],
+        [section('known', 'ENG101', 3)],
+      );
+
+      expect(summary.gpaStatus).toBe('incomplete');
+      expect(summary.earnedCredits).toBe(3);
+      expect(summary.earnedCreditsIncomplete).toBe(false);
+      expect(summary.missingCourseSectionIds).toEqual(['missing']);
+    },
+  );
+
+  it.each([undefined, 'I'])(
+    'marks in-progress credits incomplete for a missing enrolled section with grade %s',
+    (letterGrade) => {
+      const summary = calculateStudentAcademicSummary(
+        letterGrade ? [grade('missing', letterGrade)] : [],
+        [enrollment('active', 'missing', 'enrolled', '2025-01-10T00:00:00.000Z')],
+        [],
+      );
+
+      expect(summary.inProgressCredits).toBeNull();
+      expect(summary.inProgressCreditsIncomplete).toBe(true);
+      expect(summary.earnedCredits).toBe(0);
+      expect(summary.missingCourseSectionIds).toEqual(['missing']);
+    },
+  );
+
+  it.each([
+    ['2025-02-10T00:00:00.000Z', true],
+    ['2024-12-10T00:00:00.000Z', false],
+  ])(
+    'accounts for a missing dropped section dated %s when selecting in-progress courses',
+    (missingDate, incomplete) => {
+      const summary = calculateStudentAcademicSummary(
+        [],
+        [
+          enrollment('active', 'known', 'enrolled', '2025-01-10T00:00:00.000Z'),
+          enrollment('dropped', 'missing', 'dropped', missingDate),
+        ],
+        [section('known', 'CS101', 3)],
+      );
+
+      expect(summary.inProgressCredits).toBe(incomplete ? null : 3);
+      expect(summary.inProgressCreditsIncomplete).toBe(incomplete);
+      expect(summary.gpaStatus).toBe('not_available');
+      expect(summary.earnedCredits).toBe(0);
+      expect(summary.missingCourseSectionIds).toEqual(['missing']);
+    },
+  );
+
   it('counts only the latest actively enrolled course as in progress', () => {
     const summary = calculateStudentAcademicSummary(
       [],

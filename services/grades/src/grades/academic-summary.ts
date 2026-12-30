@@ -115,12 +115,16 @@ export function calculateStudentAcademicSummary(
 
   const latestAttemptByCourse = new Map<string, CourseAttempt>();
   const latestPassingAttemptByCourse = new Map<string, CourseAttempt>();
-  const missingCourseSectionIds: string[] = [];
+  const missingCourseSectionIds = new Set<string>();
+  let missingGradedSection = false;
+  let missingPassingSection = false;
 
   for (const grade of latestGradeBySection.values()) {
     const section = sectionsById.get(grade.courseSectionId);
     if (!section) {
-      missingCourseSectionIds.push(grade.courseSectionId);
+      missingCourseSectionIds.add(grade.courseSectionId);
+      missingGradedSection = true;
+      if (PASSING_GRADES.has(grade.letterGrade)) missingPassingSection = true;
       continue;
     }
     const enrollment = latestEnrollmentBySection.get(section.id);
@@ -154,7 +158,7 @@ export function calculateStudentAcademicSummary(
     return credits == null ? sum : sum + GRADE_POINTS[attempt.grade.letterGrade] * credits;
   }, 0);
   const gpaIncomplete = missingGpaCreditCourseCodes.length > 0 ||
-    missingCourseSectionIds.length > 0;
+    missingGradedSection;
   const gpa = gpaIncomplete || gpaUnits.total === 0
     ? null
     : Math.round((weightedPoints / gpaUnits.total) * 100) / 100;
@@ -171,9 +175,14 @@ export function calculateStudentAcademicSummary(
   );
 
   const latestEnrollmentByCourse = new Map<string, AcademicSummaryEnrollment>();
+  const missingSectionEnrollments: AcademicSummaryEnrollment[] = [];
   for (const enrollment of latestEnrollmentBySection.values()) {
     const section = sectionsById.get(enrollment.courseSectionId);
-    if (!section) continue;
+    if (!section) {
+      missingCourseSectionIds.add(enrollment.courseSectionId);
+      missingSectionEnrollments.push(enrollment);
+      continue;
+    }
     const courseCode = section.courseCode.trim().toUpperCase();
     latestEnrollmentByCourse.set(
       courseCode,
@@ -191,7 +200,7 @@ export function calculateStudentAcademicSummary(
       ) {
         return [];
       }
-      return [{ courseCode, section }];
+      return [{ courseCode, section, enrollment }];
     },
   );
   const inProgressCourseCodes = inProgressAttempts.map(({ courseCode }) => courseCode);
@@ -199,6 +208,18 @@ export function calculateStudentAcademicSummary(
     inProgressCourseCodes,
     new Map(inProgressAttempts.map(({ courseCode, section }) => [courseCode, section])),
   );
+  const earnedIncomplete = earnedUnits.missing.length > 0 || missingPassingSection;
+  const inProgressIncomplete = inProgressUnits.missing.length > 0 ||
+    missingSectionEnrollments.some((enrollment) => {
+      const grade = latestGradeBySection.get(enrollment.courseSectionId);
+      if (enrollment.status === 'enrolled' && (!grade || grade.letterGrade === 'I')) {
+        return true;
+      }
+      // An unknown course code could identify a later attempt of a known in-progress course.
+      return inProgressAttempts.some((attempt) =>
+        latestByDate(attempt.enrollment, enrollment) === enrollment,
+      );
+    });
 
   return {
     gpa,
@@ -209,15 +230,15 @@ export function calculateStudentAcademicSummary(
         : 'calculated',
     gpaCredits: gpaIncomplete ? null : gpaUnits.total,
     gpaCourseCount: gpaAttempts.length,
-    earnedCredits: earnedUnits.missing.length > 0 ? null : earnedUnits.total,
+    earnedCredits: earnedIncomplete ? null : earnedUnits.total,
     earnedCourseCount: earnedCourseCodes.length,
-    earnedCreditsIncomplete: earnedUnits.missing.length > 0,
-    inProgressCredits: inProgressUnits.missing.length > 0 ? null : inProgressUnits.total,
+    earnedCreditsIncomplete: earnedIncomplete,
+    inProgressCredits: inProgressIncomplete ? null : inProgressUnits.total,
     inProgressCourseCount: inProgressCourseCodes.length,
-    inProgressCreditsIncomplete: inProgressUnits.missing.length > 0,
+    inProgressCreditsIncomplete: inProgressIncomplete,
     missingGpaCreditCourseCodes,
     missingEarnedCreditCourseCodes: earnedUnits.missing,
     missingInProgressCreditCourseCodes: inProgressUnits.missing,
-    missingCourseSectionIds,
+    missingCourseSectionIds: [...missingCourseSectionIds],
   };
 }
