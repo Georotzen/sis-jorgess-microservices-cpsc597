@@ -25,9 +25,9 @@ interface IntrospectionResponse {
  *
  * A short in-memory cache (a few seconds) is used purely to absorb
  * request bursts for the same token; it intentionally trades a small,
- * bounded staleness window for materially lower load on Keycloak. Set
- * CACHE_TTL_MS to 0 to disable caching entirely if your threat model
- * requires it.
+ * bounded staleness window for materially lower load on Keycloak. Cache
+ * entries never outlive the introspection response's exp; responses without
+ * exp are not cached. Set INTROSPECTION_CACHE_TTL_MS to 0 to disable caching.
  */
 @Injectable()
 export class IntrospectionService implements OnModuleInit, OnModuleDestroy {
@@ -122,6 +122,18 @@ export class IntrospectionService implements OnModuleInit, OnModuleDestroy {
       return null;
     }
 
+    let tokenExpiresAt: number | undefined;
+    if (data.exp !== undefined) {
+      if (typeof data.exp !== 'number' || !Number.isFinite(data.exp * 1000)) {
+        this.logger.warn('Token introspection returned an invalid expiration');
+        return null;
+      }
+      tokenExpiresAt = data.exp * 1000;
+      if (tokenExpiresAt <= Date.now()) {
+        return null;
+      }
+    }
+
     const rawRoles = data.realm_access?.roles ?? [];
     const roles = rawRoles.filter((r): r is Role =>
       Object.values(Role).includes(r as Role),
@@ -134,10 +146,10 @@ export class IntrospectionService implements OnModuleInit, OnModuleDestroy {
       roles,
     };
 
-    if (this.cacheTtlMs > 0) {
+    if (this.cacheTtlMs > 0 && tokenExpiresAt !== undefined) {
       this.cache.set(accessToken, {
         user,
-        expiresAt: Date.now() + this.cacheTtlMs,
+        expiresAt: Math.min(Date.now() + this.cacheTtlMs, tokenExpiresAt),
       });
     }
 

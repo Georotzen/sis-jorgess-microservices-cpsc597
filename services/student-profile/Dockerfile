@@ -10,9 +10,8 @@ COPY services ./services
 
 RUN pnpm install --frozen-lockfile
 
-RUN pnpm -C packages/shared-config build || true
-RUN pnpm -C packages/shared-dtos build || true
-RUN pnpm -C packages/shared-errors build || true
+RUN pnpm -C packages/shared-dtos build
+RUN pnpm -C packages/shared-errors build
 
 RUN pnpm -C services/student-profile build
 
