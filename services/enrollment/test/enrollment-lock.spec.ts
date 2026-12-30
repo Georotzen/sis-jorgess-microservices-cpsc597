@@ -1,6 +1,7 @@
 import { jest, describe, it, expect } from '@jest/globals';
 import { EnrollmentStatus } from '@sis/shared-dtos';
-import { EnrollmentAlreadyExistsException } from '@sis/shared-errors';
+import { EnrollmentAlreadyExistsException, ErrorCode } from '@sis/shared-errors';
+import { HttpStatus } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 import { ACTIVE_ENROLLMENT_INDEX, Enrollment } from '../src/enrollment/enrollment.entity';
 import { CourseSection } from '../src/course-section/course-section.entity';
@@ -91,6 +92,7 @@ describe('EnrollmentService capacity waitlisting', () => {
   it('waitlists a student without incrementing a full section counter', async () => {
     const section = {
       id: 'section-full',
+      termId: 'term-1',
       capacity: 1,
       enrolledCount: 1,
     } as CourseSection;
@@ -128,6 +130,75 @@ describe('EnrollmentService capacity waitlisting', () => {
       Enrollment,
       expect.objectContaining({ status: EnrollmentStatus.WAITLISTED }),
     );
+  });
+});
+
+describe('EnrollmentService enrollment term', () => {
+  it.each([0, 1])('rejects a mismatched term without changes when enrolledCount is %i', async (enrolledCount) => {
+    const section = {
+      id: 'section-1',
+      termId: 'fall-2026',
+      capacity: 1,
+      enrolledCount,
+    } as CourseSection;
+    const manager = {
+      findOne: jest.fn(async () => section),
+      save: jest.fn(),
+      create: jest.fn(),
+    };
+    const audit = { publish: jest.fn() };
+    const service = new EnrollmentService(
+      {} as never,
+      { transaction: async (work: (tx: typeof manager) => Promise<unknown>) => work(manager) } as never,
+      audit as never,
+    );
+
+    await expect(service.create({
+      studentId: 'student-1',
+      courseSectionId: section.id,
+      termId: 'spring-2027',
+    })).rejects.toMatchObject({
+      status: HttpStatus.BAD_REQUEST,
+      errorCode: ErrorCode.VALIDATION_FAILED,
+      message: "termId must match the course section's term",
+    });
+
+    expect(section.enrolledCount).toBe(enrolledCount);
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(manager.create).not.toHaveBeenCalled();
+    expect(audit.publish).not.toHaveBeenCalled();
+  });
+
+  it('enrolls a student when the term matches', async () => {
+    const section = {
+      id: 'section-1',
+      termId: 'fall-2026',
+      capacity: 1,
+      enrolledCount: 0,
+    } as CourseSection;
+    const manager = {
+      findOne: jest.fn(async (entity: unknown) =>
+        entity === CourseSection ? section : null,
+      ),
+      save: jest.fn(async (entity: unknown) => entity),
+      create: jest.fn((_entity: unknown, values: object) => values),
+    };
+    const audit = { publish: jest.fn() };
+    const service = new EnrollmentService(
+      {} as never,
+      { transaction: async (work: (tx: typeof manager) => Promise<unknown>) => work(manager) } as never,
+      audit as never,
+    );
+
+    const created = await service.create({
+      studentId: 'student-1',
+      courseSectionId: section.id,
+      termId: 'fall-2026',
+    });
+
+    expect(created).toMatchObject({ termId: section.termId, status: EnrollmentStatus.ENROLLED });
+    expect(section.enrolledCount).toBe(1);
+    expect(audit.publish).toHaveBeenCalledTimes(1);
   });
 });
 

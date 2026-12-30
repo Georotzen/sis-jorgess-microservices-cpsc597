@@ -1,7 +1,9 @@
-import { Injectable } from "@nestjs/common";
+import { HttpStatus, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, In, Not, QueryFailedError, Repository } from "typeorm";
 import {
+  AppException,
+  ErrorCode,
   EnrollmentAlreadyExistsException,
   EnrollmentCapacityExceededException,
   NotFoundAppException,
@@ -55,6 +57,13 @@ export class EnrollmentService {
         if (!section) {
           throw new NotFoundAppException(
             `Course section ${dto.courseSectionId} not found`,
+          );
+        }
+        if (dto.termId !== section.termId) {
+          throw new AppException(
+            ErrorCode.VALIDATION_FAILED,
+            "termId must match the course section's term",
+            HttpStatus.BAD_REQUEST,
           );
         }
 

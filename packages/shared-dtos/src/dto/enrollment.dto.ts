@@ -8,6 +8,7 @@ export class CreateEnrollmentDto {
   @IsString()
   courseSectionId!: string;
 
+  /** Must match the selected course section's term. */
   @IsString()
   termId!: string;
 }
